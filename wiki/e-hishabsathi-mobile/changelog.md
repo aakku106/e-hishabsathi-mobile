@@ -1,14 +1,10 @@
 # Docs Bundle
 
-Generated 2026-11-28T17:24:07Z. Window since 2026-11-21T17:24:07Z.
+Generated 2026-11-28T17:45:19Z. Window since 2026-11-21T17:45:19Z.
 
 ## Recent Changes
 
-| Timestamp | Kind | File | +Nodes | -Nodes |
-|-----------|------|------|--------|--------|
-| 2026-11-28T23:04:06+05:45 | modified | `/Users/aakku/Documents/e-HishabSathi/test/e-hishabsathi-mobile/.vscode/mcp.json` | 2 | 0 |
-| 2026-11-28T23:04:06+05:45 | modified | `/Users/aakku/Documents/e-HishabSathi/test/e-hishabsathi-mobile/opencode.json` | 3 | 0 |
-| 2026-11-28T23:04:06+05:45 | modified | `/Users/aakku/Documents/e-HishabSathi/test/e-hishabsathi-mobile/AGENTS.md` | 16 | 15 |
+_No file changes recorded in this window. (Was the watcher attached?)_
 
 ## Ownership
 
