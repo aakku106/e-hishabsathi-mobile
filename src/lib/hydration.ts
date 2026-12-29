@@ -3,7 +3,7 @@ import {
   setSetting,
   SETTING_KEYS,
 } from "@/database/helpers/settings";
-import { useAuthStore } from "@/store/auth.store";
+import { hydrateAuthSession } from "@/features/auth/session";
 import {
   DEFAULT_AI_ASSISTANT,
   DEFAULT_AI_VOICE_ENTRY,
@@ -26,8 +26,6 @@ function parseFlag(value: string | null, fallback: boolean): boolean {
 
 export async function hydrateStores(): Promise<void> {
   const [
-    pan,
-    username,
     themeMode,
     language,
     strictInventory,
@@ -43,11 +41,8 @@ export async function hydrateStores(): Promise<void> {
     aiVoiceUdharo,
     legacyAiVoiceEntry,
     tabSwipe,
-    guest,
     tier,
   ] = await Promise.all([
-    getSetting(SETTING_KEYS.authPan),
-    getSetting(SETTING_KEYS.authUsername),
     getSetting(SETTING_KEYS.themeMode),
     getSetting(SETTING_KEYS.language),
     getSetting(SETTING_KEYS.salesStrictInventory),
@@ -63,13 +58,9 @@ export async function hydrateStores(): Promise<void> {
     getSetting(SETTING_KEYS.aiVoiceEntry.udharo),
     getSetting(SETTING_KEYS.legacyAiVoiceEntry),
     getSetting(SETTING_KEYS.tabSwipe),
-    getSetting(SETTING_KEYS.authGuest),
     resolveDeviceTierForDefaults(),
   ]);
 
-  useAuthStore
-    .getState()
-    .hydrate({ pan, username, isGuest: parseFlag(guest, false) });
   const storedTheme: ThemeMode =
     themeMode === "dark" || themeMode === "system" ? themeMode : "light";
 
@@ -109,6 +100,9 @@ export async function hydrateStores(): Promise<void> {
       tabSwipeEnabled: parseFlag(tabSwipe, tier !== "low"),
     },
   );
+
+  // Hydrate auth last so guards only open once preferences and the owner are set.
+  await hydrateAuthSession();
 }
 
 export async function persistThemeMode(mode: ThemeMode): Promise<void> {
@@ -150,8 +144,4 @@ export async function persistAiVoiceEntry(
   enabled: boolean,
 ): Promise<void> {
   await setSetting(SETTING_KEYS.aiVoiceEntry[page], String(enabled));
-}
-
-export async function persistGuestSession(isGuest: boolean): Promise<void> {
-  await setSetting(SETTING_KEYS.authGuest, String(isGuest));
 }

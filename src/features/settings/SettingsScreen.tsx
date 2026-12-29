@@ -17,8 +17,8 @@ import { APP } from "@/config/app";
 import { setSetting, SETTING_KEYS } from "@/database/helpers/settings";
 import { persistTabSwipe, persistThemeMode } from "@/lib/hydration";
 import { persistSetting } from "@/features/settings/utils/persistSetting";
-import { useBusiness } from "@/features/business/hooks/useBusiness";
 import { useTheme, type ThemeMode } from "@/providers/ThemeProvider";
+import { useAuthStore } from "@/store/auth.store";
 import { useSettingsStore } from "@/store/settings.store";
 import { AppHeader } from "@/shared/components/Header/AppHeader";
 import { Colors_NavBar, Colors_SettingsPage, getThemedColors } from "@/shared/constants/colors";
@@ -36,19 +36,16 @@ import { notify } from "@/shared/utils/dialogs";
 
 import { SettingsToggleRow } from "./components/SettingsToggleRow";
 
-const BUSINESS_TYPE_LABELS: Record<string, string> = {
-  retail: "Retail",
-  wholesale: "Wholesale",
-  restaurant: "Restaurant",
-  service: "Service",
-  other: "Other",
-};
-
 const COPY = {
   en: {
     settings: "Settings",
     subtitle: "Manage your shop and preferences",
-    profile: "Business profile",
+    profile: "Profile",
+    guestMode: "Guest mode",
+    guestModeHint: "Using the app without an account",
+    phone: "Phone",
+    location: "Location",
+    pan: "PAN",
     manage: "Manage",
     preferences: "Preferences",
     general: "General",
@@ -102,7 +99,12 @@ const COPY = {
   np: {
     settings: "सेटिङहरू",
     subtitle: "आफ्नो पसल र प्राथमिकता व्यवस्थापन गर्नुहोस्",
-    profile: "व्यवसाय प्रोफाइल",
+    profile: "प्रोफाइल",
+    guestMode: "अतिथि मोड",
+    guestModeHint: "खाता बिना एप प्रयोग गर्दै",
+    phone: "फोन",
+    location: "स्थान",
+    pan: "PAN",
     manage: "व्यवस्थापन",
     preferences: "प्राथमिकताहरू",
     general: "सामान्य",
@@ -234,7 +236,9 @@ function SettingsLink({
 
 export default function SettingsScreen() {
   const router = useRouter();
-  const { data: business } = useBusiness();
+  const profile = useAuthStore((state) => state.profile);
+  const isGuest = useAuthStore((state) => state.isGuest);
+  const accountProfile = isGuest ? null : profile;
   const {
     themeMode,
     setThemeMode,
@@ -331,17 +335,19 @@ export default function SettingsScreen() {
                 end={{ x: 1, y: 1 }}
                 style={styles.avatar}>
                 <Text style={styles.avatarText}>
-                  {(business?.name ?? "?").charAt(0).toUpperCase()}
+                  {(accountProfile?.businessName ?? "G")
+                    .charAt(0)
+                    .toUpperCase()}
                 </Text>
               </LinearGradient>
               <View style={styles.profileText}>
                 <Text style={styles.profileName}>
-                  {business?.name ?? "Not set up"}
+                  {accountProfile?.businessName ?? copy.guestMode}
                 </Text>
                 <Text style={styles.profileMeta}>
-                  {business ?
-                    (BUSINESS_TYPE_LABELS[business.type] ?? "Other")
-                  : "Set up your business in onboarding"}
+                  {accountProfile ?
+                    `${accountProfile.ownerName} · @${accountProfile.username}`
+                  : copy.guestModeHint}
                 </Text>
               </View>
               <MaterialCommunityIcons
@@ -351,22 +357,24 @@ export default function SettingsScreen() {
               />
             </View>
 
-            {!!business?.pan && (
+            {!!accountProfile?.pan && (
               <View style={styles.detailRow}>
-                <Text style={styles.detailLabel}>PAN</Text>
-                <Text style={styles.detailValue}>{business.pan}</Text>
+                <Text style={styles.detailLabel}>{copy.pan}</Text>
+                <Text style={styles.detailValue}>{accountProfile.pan}</Text>
               </View>
             )}
-            {!!business?.phone && (
+            {!!accountProfile?.phone && (
               <View style={styles.detailRow}>
-                <Text style={styles.detailLabel}>Phone</Text>
-                <Text style={styles.detailValue}>{business.phone}</Text>
+                <Text style={styles.detailLabel}>{copy.phone}</Text>
+                <Text style={styles.detailValue}>{accountProfile.phone}</Text>
               </View>
             )}
-            {!!business?.address && (
+            {!!accountProfile?.operatingLocation && (
               <View style={styles.detailRow}>
-                <Text style={styles.detailLabel}>Address</Text>
-                <Text style={styles.detailValue}>{business.address}</Text>
+                <Text style={styles.detailLabel}>{copy.location}</Text>
+                <Text style={styles.detailValue}>
+                  {accountProfile.operatingLocation}
+                </Text>
               </View>
             )}
           </TouchableOpacity>

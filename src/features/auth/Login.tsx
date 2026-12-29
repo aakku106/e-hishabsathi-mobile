@@ -1,8 +1,9 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -16,8 +17,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { APP } from "@/config/app";
-import { setSetting, SETTING_KEYS } from "@/database/helpers/settings";
-import { persistGuestSession } from "@/lib/hydration";
+import { ENV } from "@/config/env";
 import { Colors_LoginPage } from "@/shared/constants/colors";
 import { BorderWidth, Radius } from "@/shared/constants/radius";
 import { boxShadow } from "@/shared/constants/shadows";
@@ -29,70 +29,163 @@ import {
   hapticSuccess,
 } from "@/shared/utils/haptics";
 import { logger } from "@/shared/utils/logger";
-import { useAuthStore } from "@/store/auth.store";
+
+import { authService, isAuthError } from "./auth.service";
+import { signInAsGuest, signInWithAccount } from "./session";
+import type { OtpRequestResult } from "./types";
+import { otpSchema, phoneSchema } from "./validation";
 
 const colors = Colors_LoginPage;
+const ACCOUNT_LOGIN_AVAILABLE = ENV.isDev;
+
+type ActiveAction = "guest" | "request" | "verify" | null;
+type LoginStep = "phone" | "otp";
+
+function authErrorMessage(error: unknown): string {
+  if (!isAuthError(error)) return "Something went wrong. Please try again.";
+  switch (error.code) {
+    case "INVALID_PHONE":
+      return "Enter a valid 10-digit mobile number.";
+    case "INVALID_OTP":
+      return "Enter the 6-digit OTP.";
+    case "OTP_NOT_REQUESTED":
+      return "Request an OTP before signing in.";
+    case "OTP_EXPIRED":
+      return "This OTP has expired. Request a new one.";
+    case "WRONG_OTP":
+      return "Incorrect OTP. Please check the code and try again.";
+    case "RESEND_COOLDOWN":
+      return "Please wait before requesting a new OTP.";
+    case "AUTH_COMING_SOON":
+      return "Coming soon";
+  }
+}
 
 export default function LoginScreen() {
   const router = useRouter();
-  const login = useAuthStore((state) => state.login);
-  const loginAsGuest = useAuthStore((state) => state.loginAsGuest);
-
-  const [pan, setPan] = useState("");
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
+  const [step, setStep] = useState<LoginStep>("phone");
+  const [phone, setPhone] = useState("");
+  const [normalizedPhone, setNormalizedPhone] = useState("");
+  const [otp, setOtp] = useState("");
+  const [devCode, setDevCode] = useState<string | null>(null);
+  const [resendAt, setResendAt] = useState(0);
+  const [clockNow, setClockNow] = useState(() => Date.now());
   const [error, setError] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [activeAction, setActiveAction] = useState<ActiveAction>(null);
+  const isBusy = activeAction !== null;
+  const resendSeconds =
+    step === "otp" && resendAt > 0 ?
+      Math.max(0, Math.ceil((resendAt - clockNow) / 1000))
+    : 0;
 
-  const handleSignIn = async () => {
-    if (isSubmitting) return;
-    if (!pan.trim() || !username.trim() || !password.trim()) {
-      hapticError();
-      setError("Please fill in all fields to sign in.");
-      return;
-    }
-    setError(null);
-    setIsSubmitting(true);
-    try {
-      await Promise.all([
-        setSetting(SETTING_KEYS.authPan, pan.trim()),
-        setSetting(SETTING_KEYS.authUsername, username.trim()),
-        persistGuestSession(false),
-      ]);
-    } catch (cause) {
-      logger.error("Failed to persist the sign-in session", cause);
-      hapticError();
-      setError("Could not save your sign-in. Please try again.");
-      return;
-    } finally {
-      setIsSubmitting(false);
-    }
+  useEffect(() => {
+    if (step !== "otp" || resendAt <= 0) return;
+    const timer = setInterval(() => setClockNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [resendAt, step]);
 
-    hapticSuccess();
-    login({ pan: pan.trim(), username: username.trim() });
-    router.replace("/(auth)/onboarding");
-  };
-
-  /** Skip credentials entirely; the guest session persists across launches. */
   const handleGuest = async () => {
-    if (isSubmitting) return;
+    if (isBusy) return;
     hapticSelection();
     setError(null);
-    setIsSubmitting(true);
+    setActiveAction("guest");
     try {
-      await persistGuestSession(true);
+      await signInAsGuest();
     } catch (cause) {
       logger.error("Failed to persist the guest session", cause);
       hapticError();
       setError("Could not start a guest session. Please try again.");
       return;
     } finally {
-      setIsSubmitting(false);
+      setActiveAction(null);
     }
 
-    loginAsGuest();
     router.replace("/(tabs)/04-dashboard");
+  };
+
+  const handleRequestOtp = async () => {
+    if (isBusy) return;
+    const parsedPhone = phoneSchema.safeParse(phone);
+    setError(null);
+    if (!parsedPhone.success) {
+      hapticError();
+      setError(
+        parsedPhone.error.issues[0]?.message ??
+          "Enter a valid 10-digit mobile number.",
+      );
+      return;
+    }
+
+    setActiveAction("request");
+    let result: OtpRequestResult;
+    try {
+      result = await authService.requestOtp(parsedPhone.data);
+    } catch (cause) {
+      hapticError();
+      if (isAuthError(cause) && cause.code === "RESEND_COOLDOWN") {
+        const retryAfter = cause.retryAfterSeconds ?? 30;
+        const now = Date.now();
+        setClockNow(now);
+        setResendAt(now + retryAfter * 1000);
+      }
+      setError(authErrorMessage(cause));
+      return;
+    } finally {
+      setActiveAction(null);
+    }
+
+    setPhone(result.phone);
+    setNormalizedPhone(result.phone);
+    setOtp("");
+    setDevCode(result.devCode ?? null);
+    setClockNow(Date.now());
+    setResendAt(result.resendAvailableAt);
+    setStep("otp");
+    hapticSuccess();
+  };
+
+  const handleVerifyOtp = async () => {
+    if (isBusy) return;
+    const parsedOtp = otpSchema.safeParse(otp);
+    setError(null);
+    if (!parsedOtp.success) {
+      hapticError();
+      setError(parsedOtp.error.issues[0]?.message ?? "Enter the 6-digit OTP.");
+      return;
+    }
+
+    setActiveAction("verify");
+    try {
+      const profile = await authService.verifyOtp({
+        phone: normalizedPhone || phone,
+        code: parsedOtp.data,
+      });
+      await signInWithAccount(profile);
+    } catch (cause) {
+      hapticError();
+      if (isAuthError(cause)) {
+        setError(authErrorMessage(cause));
+      } else {
+        logger.error("Failed to persist the account session", cause);
+        setError("Could not save your sign-in. Please try again.");
+      }
+      return;
+    } finally {
+      setActiveAction(null);
+    }
+
+    hapticSuccess();
+    router.replace("/(tabs)/04-dashboard");
+  };
+
+  const handleChangePhone = () => {
+    if (isBusy) return;
+    hapticSelection();
+    setStep("phone");
+    setOtp("");
+    setDevCode(null);
+    setResendAt(0);
+    setError(null);
   };
 
   return (
@@ -127,76 +220,45 @@ export default function LoginScreen() {
 
           <View style={styles.formCard}>
             <View style={styles.header}>
-              <Text style={styles.title}>Welcome back</Text>
-              <Text style={styles.subtitle}>Sign in to continue to your khata</Text>
-            </View>
-
-            <View style={styles.form}>
-              <View style={styles.inputBlock}>
-                <AuthInput
-                  icon="account-outline"
-                  label="PAN"
-                  placeholder="Enter Your PAN number"
-                  value={pan}
-                  onChangeText={setPan}
-                  keyboardType="number-pad"
-                  
-                />
-              </View>
-
-              <View style={styles.inputBlock}>
-                <AuthInput
-                  icon="account-outline"
-                  label="User Name"
-                  placeholder="Enter Your User Name"
-                  value={username}
-                  onChangeText={setUsername}
-                />
-              </View>
-
-              <View style={styles.inputBlock}>
-                <AuthInput
-                  icon="lock-outline"
-                  label="Password"
-                  placeholder="Enter Your Password"
-                  secureTextEntry={!showPassword}
-                  value={password}
-                  onChangeText={setPassword}
-                  rightIcon={showPassword ? "eye-off-outline" : "eye-outline"}
-                  onRightIconPress={() => setShowPassword((visible) => !visible)}
-                />
-              </View>
-
-              {!!error && <Text style={styles.errorText}>{error}</Text>}
-
-              <TouchableOpacity activeOpacity={0.8} style={styles.forgotButton}>
-                <Text style={styles.forgotText}>Forgot Password?</Text>
-              </TouchableOpacity>
+              <Text style={styles.title}>Welcome</Text>
+              <Text style={styles.subtitle}>
+                Continue as guest or sign in with your phone
+              </Text>
             </View>
 
             <TouchableOpacity
               activeOpacity={0.85}
-              disabled={isSubmitting}
-              style={[
-                styles.signInButton,
-                isSubmitting && styles.submitDisabled,
-              ]}
-              onPress={handleSignIn}
-            >
+              accessibilityRole="button"
+              accessibilityLabel="Continue as guest"
+              disabled={isBusy}
+              onPress={handleGuest}
+              style={[styles.guestButton, isBusy && styles.submitDisabled]}>
               <LinearGradient
                 colors={[colors.primary, colors.primaryDeep]}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 0 }}
-                style={styles.signInGradient}
-              >
-                <Text style={styles.signInText}>Sign in</Text>
-                <MaterialCommunityIcons
-                  name="arrow-right"
-                  size={20}
-                  color={colors.onPrimary}
-                />
+                style={styles.guestGradient}>
+                {activeAction === "guest" ?
+                  <ActivityIndicator color={colors.onPrimary} />
+                : <>
+                    <MaterialCommunityIcons
+                      name="account-outline"
+                      size={21}
+                      color={colors.onPrimary}
+                    />
+                    <Text style={styles.guestText}>Continue as guest</Text>
+                    <MaterialCommunityIcons
+                      name="arrow-right"
+                      size={20}
+                      color={colors.onPrimary}
+                    />
+                  </>
+                }
               </LinearGradient>
             </TouchableOpacity>
+            <Text style={styles.guestHint}>
+              Try the app without an account.
+            </Text>
 
             <View style={styles.orRow}>
               <View style={styles.orLine} />
@@ -204,38 +266,156 @@ export default function LoginScreen() {
               <View style={styles.orLine} />
             </View>
 
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => router.replace("/(auth)/onboarding")}
-            >
-              <Text style={styles.registerRow}>
-                <Text style={styles.registerMuted}>New here? </Text>
-                <Text style={styles.registerAction}>Create your account</Text>
-              </Text>
-            </TouchableOpacity>
+            {ACCOUNT_LOGIN_AVAILABLE ?
+              step === "phone" ?
+                <View style={styles.accountSection}>
+                  <View style={styles.sectionHeader}>
+                    <Text style={styles.sectionTitle}>Login with phone</Text>
+                    <Text style={styles.sectionHint}>
+                      We&apos;ll send a one-time code to verify your number.
+                    </Text>
+                  </View>
 
-            <View style={styles.guestDivider} />
+                  <AuthInput
+                    icon="phone-outline"
+                    label="Phone number"
+                    placeholder="98XXXXXXXX"
+                    value={phone}
+                    editable={!isBusy}
+                    keyboardType="phone-pad"
+                    autoComplete="tel"
+                    textContentType="telephoneNumber"
+                    onChangeText={(value) => {
+                      setPhone(value);
+                      if (error) setError(null);
+                    }}
+                    onSubmitEditing={handleRequestOtp}
+                  />
 
-            <TouchableOpacity
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityLabel="Continue as guest"
-              disabled={isSubmitting}
-              onPress={handleGuest}
-              style={[
-                styles.guestButton,
-                isSubmitting && styles.submitDisabled,
-              ]}>
-              <MaterialCommunityIcons
-                name="account-outline"
-                size={20}
-                color={colors.primary}
-              />
-              <Text style={styles.guestText}>Continue as guest</Text>
-            </TouchableOpacity>
-            <Text style={styles.guestHint}>
-              Try the app without an account.
-            </Text>
+                  {!!error && (
+                    <Text accessibilityRole="alert" style={styles.errorText}>
+                      {error}
+                    </Text>
+                  )}
+
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    accessibilityRole="button"
+                    disabled={isBusy}
+                    onPress={handleRequestOtp}
+                    style={[
+                      styles.accountButton,
+                      isBusy && styles.submitDisabled,
+                    ]}>
+                    {activeAction === "request" ?
+                      <ActivityIndicator color={colors.primary} />
+                    : <Text style={styles.accountButtonText}>Send OTP</Text>}
+                  </TouchableOpacity>
+                </View>
+              : <View style={styles.accountSection}>
+                  <View style={styles.sectionHeader}>
+                    <Text style={styles.sectionTitle}>Enter OTP</Text>
+                    <Text style={styles.sectionHint}>
+                      We sent a 6-digit code to {normalizedPhone}.
+                    </Text>
+                  </View>
+
+                  {!!devCode && (
+                    <View style={styles.devHint}>
+                      <MaterialCommunityIcons
+                        name="information-outline"
+                        size={18}
+                        color={colors.primary}
+                      />
+                      <Text style={styles.devHintText}>
+                        Dev OTP: {devCode}
+                      </Text>
+                    </View>
+                  )}
+
+                  <AuthInput
+                    icon="shield-key-outline"
+                    label="OTP"
+                    placeholder="6-digit code"
+                    value={otp}
+                    editable={!isBusy}
+                    keyboardType="number-pad"
+                    maxLength={6}
+                    autoComplete="sms-otp"
+                    textContentType="oneTimeCode"
+                    onChangeText={(value) => {
+                      setOtp(value.replace(/\D/g, "").slice(0, 6));
+                      if (error) setError(null);
+                    }}
+                    onSubmitEditing={handleVerifyOtp}
+                  />
+
+                  {!!error && (
+                    <Text accessibilityRole="alert" style={styles.errorText}>
+                      {error}
+                    </Text>
+                  )}
+
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    accessibilityRole="button"
+                    disabled={isBusy}
+                    onPress={handleVerifyOtp}
+                    style={[
+                      styles.accountButton,
+                      styles.verifyButton,
+                      isBusy && styles.submitDisabled,
+                    ]}>
+                    {activeAction === "verify" ?
+                      <ActivityIndicator color={colors.onPrimary} />
+                    : <Text
+                        style={[
+                          styles.accountButtonText,
+                          styles.verifyButtonText,
+                        ]}>
+                        Verify &amp; sign in
+                      </Text>
+                    }
+                  </TouchableOpacity>
+
+                  <View style={styles.otpActions}>
+                    <TouchableOpacity
+                      activeOpacity={0.7}
+                      disabled={isBusy}
+                      onPress={handleChangePhone}>
+                      <Text style={styles.linkText}>Change number</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      activeOpacity={0.7}
+                      disabled={isBusy || resendSeconds > 0}
+                      onPress={handleRequestOtp}>
+                      <Text
+                        style={[
+                          styles.linkText,
+                          (isBusy || resendSeconds > 0) &&
+                            styles.linkTextDisabled,
+                        ]}>
+                        {activeAction === "request" ? "Sending OTP..."
+                        : resendSeconds > 0 ? `Resend OTP in ${resendSeconds}s`
+                        : "Resend OTP"}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+            : <View style={styles.comingSoonCard}>
+                <View style={styles.comingSoonIcon}>
+                  <MaterialCommunityIcons
+                    name="phone-lock"
+                    size={22}
+                    color={colors.primary}
+                  />
+                </View>
+                <View style={styles.comingSoonTextWrap}>
+                  <Text style={styles.sectionTitle}>Login with phone</Text>
+                  <Text style={styles.comingSoonText}>Coming soon</Text>
+                </View>
+              </View>
+            }
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -246,38 +426,25 @@ export default function LoginScreen() {
 type AuthInputProps = TextInputProps & {
   icon: keyof typeof MaterialCommunityIcons.glyphMap;
   label: string;
-  rightIcon?: keyof typeof MaterialCommunityIcons.glyphMap;
-  onRightIconPress?: () => void;
 };
 
-function AuthInput({
-  icon,
-  label,
-  rightIcon,
-  onRightIconPress,
-  ...inputProps
-}: AuthInputProps) {
+function AuthInput({ icon, label, ...inputProps }: AuthInputProps) {
   return (
     <View style={styles.inputBlock}>
       <Text style={styles.inputLabel}>{label}</Text>
       <View style={styles.inputContainer}>
         <View style={styles.inputIcon}>
-          <MaterialCommunityIcons name={icon} size={22} color={colors.primary} />
+          <MaterialCommunityIcons
+            name={icon}
+            size={22}
+            color={colors.primary}
+          />
         </View>
         <TextInput
           {...inputProps}
           style={styles.inputText}
           placeholderTextColor={colors.textMuted}
         />
-        {!!rightIcon && (
-          <TouchableOpacity
-            style={styles.rightIconButton}
-            onPress={onRightIconPress}
-            accessibilityLabel="Toggle password visibility"
-          >
-            <MaterialCommunityIcons name={rightIcon} size={24} color={colors.textMuted} />
-          </TouchableOpacity>
-        )}
       </View>
     </View>
   );
@@ -303,7 +470,12 @@ const styles = StyleSheet.create({
     paddingBottom: 116,
     paddingHorizontal: Spacing.xl,
     borderRadius: 32,
-    boxShadow: boxShadow({ y: 12, blur: 20, color: colors.heroBottom, opacity: 0.24 }),
+    boxShadow: boxShadow({
+      y: 12,
+      blur: 20,
+      color: colors.heroBottom,
+      opacity: 0.24,
+    }),
   },
   logoBadge: {
     width: 92,
@@ -357,13 +529,76 @@ const styles = StyleSheet.create({
     fontWeight: FontWeight.regular,
     lineHeight: 20,
   },
-  form: {
-    gap: Spacing.xl,
+  guestButton: {
+    boxShadow: boxShadow({
+      y: 8,
+      blur: 16,
+      color: colors.primaryDeep,
+      opacity: 0.3,
+    }),
+  },
+  guestGradient: {
+    minHeight: 64,
+    borderRadius: Radius.lg,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.lg,
+  },
+  guestText: {
+    color: colors.onPrimary,
+    fontSize: FontSize.xl,
+    fontWeight: FontWeight.bold,
+  },
+  guestHint: {
+    marginTop: Spacing.sm,
+    textAlign: "center",
+    color: colors.textMuted,
+    fontSize: FontSize.sm,
+  },
+  submitDisabled: {
+    opacity: 0.6,
+  },
+  orRow: {
+    marginVertical: Spacing["2xl"],
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: Spacing.md,
+  },
+  orLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: colors.border,
+  },
+  orText: {
+    color: colors.textMuted,
+    fontSize: FontSize.sm,
+    fontWeight: FontWeight.medium,
+    letterSpacing: 1,
+  },
+  accountSection: {
+    gap: Spacing.lg,
+  },
+  sectionHeader: {
+    gap: Spacing.xs,
+  },
+  sectionTitle: {
+    color: colors.textPrimary,
+    fontSize: FontSize.lg,
+    fontWeight: FontWeight.bold,
+  },
+  sectionHint: {
+    color: colors.textMuted,
+    fontSize: FontSize.sm,
+    lineHeight: 18,
   },
   inputBlock: {
     gap: Spacing.sm,
   },
   inputLabel: {
+    color: colors.textPrimary,
     fontSize: FontSize.md,
     fontWeight: FontWeight.semibold,
     lineHeight: 20,
@@ -373,8 +608,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     borderRadius: Radius.md,
     borderWidth: BorderWidth.thin,
+    borderColor: colors.border,
     paddingHorizontal: Spacing.md,
-    minHeight: 68,
+    minHeight: 64,
     backgroundColor: colors.surface,
   },
   inputIcon: {
@@ -392,106 +628,86 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     padding: 0,
   },
-  rightIconButton: {
-    width: 34,
-    height: 40,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   errorText: {
     color: colors.danger,
     fontSize: FontSize.sm,
     fontWeight: FontWeight.medium,
   },
-  forgotButton: {
-    alignSelf: "flex-end",
-    marginTop: -Spacing.xs,
-  },
-  forgotText: {
-    color: colors.primary,
-    fontSize: FontSize.md,
-    fontWeight: FontWeight.semibold,
-  },
-  signInButton: {
-    marginTop: Spacing["3xl"],
-    boxShadow: boxShadow({ y: 8, blur: 16, color: colors.primaryDeep, opacity: 0.3 }),
-  },
-  submitDisabled: {
-    opacity: 0.6,
-  },
-  signInGradient: {
-    minHeight: 64,
-    borderRadius: Radius.lg,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: Spacing.sm,
-  },
-  signInText: {
-    color: colors.onPrimary,
-    fontSize: FontSize.xl,
-    fontWeight: FontWeight.bold,
-  },
-  orRow: {
-    marginTop: Spacing["2xl"],
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: Spacing.md,
-  },
-  orLine: {
-    width: 48,
-    height: 1,
-    backgroundColor: colors.border,
-  },
-  orText: {
-    color: colors.textMuted,
-    fontSize: FontSize.sm,
-    fontWeight: FontWeight.medium,
-    letterSpacing: 1,
-  },
-  registerRow: {
-    marginTop: Spacing.lg,
-    textAlign: "center",
-    fontSize: FontSize.md,
-    lineHeight: 20,
-    color: colors.textMuted,
-  },
-  registerMuted: {
-    color: colors.textMuted,
-    fontSize: FontSize.md,
-    fontWeight: FontWeight.regular,
-  },
-  registerAction: {
-    color: colors.primary,
-    fontSize: FontSize.md,
-    fontWeight: FontWeight.bold,
-  },
-  guestDivider: {
-    height: BorderWidth.thin,
-    backgroundColor: colors.border,
-    marginVertical: Spacing.xl,
-  },
-  guestButton: {
-    minHeight: 56,
+  accountButton: {
+    minHeight: 54,
     borderRadius: Radius.lg,
     borderWidth: BorderWidth.thin,
     borderColor: colors.primarySoft,
     backgroundColor: colors.surfaceAlt,
-    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: Spacing.sm,
+    paddingHorizontal: Spacing.lg,
   },
-  guestText: {
+  accountButtonText: {
     color: colors.primary,
     fontSize: FontSize.lg,
+    fontWeight: FontWeight.bold,
+  },
+  verifyButton: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primary,
+  },
+  verifyButtonText: {
+    color: colors.onPrimary,
+  },
+  devHint: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
+    borderRadius: Radius.md,
+    backgroundColor: colors.primarySoft,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+  },
+  devHintText: {
+    color: colors.primaryDeep,
+    fontSize: FontSize.md,
     fontWeight: FontWeight.semibold,
   },
-  guestHint: {
-    marginTop: Spacing.sm,
-    textAlign: "center",
-    color: colors.textMuted,
+  otpActions: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: Spacing.md,
+  },
+  linkText: {
+    color: colors.primary,
     fontSize: FontSize.sm,
+    fontWeight: FontWeight.semibold,
+  },
+  linkTextDisabled: {
+    color: colors.textMuted,
+  },
+  comingSoonCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.md,
+    borderRadius: Radius.lg,
+    borderWidth: BorderWidth.thin,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceAlt,
+    padding: Spacing.lg,
+  },
+  comingSoonIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.primarySoft,
+  },
+  comingSoonTextWrap: {
+    flex: 1,
+    gap: 2,
+  },
+  comingSoonText: {
+    color: colors.textMuted,
+    fontSize: FontSize.md,
+    fontWeight: FontWeight.medium,
   },
 });

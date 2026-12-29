@@ -30,10 +30,12 @@ export async function removeSetting(key: string): Promise<void> {
 }
 
 export const SETTING_KEYS = {
-  authPan: "auth.pan",
-  authUsername: "auth.username",
-  /** A guest session has no PAN/username but is still signed in. */
-  authGuest: "auth.guest",
+  /** Serialized guest/account session, hydrated locally without network. */
+  authSession: "auth.session",
+  /** Legacy pre-account-session keys; migrated/removed during hydration. */
+  legacyAuthPan: "auth.pan",
+  legacyAuthUsername: "auth.username",
+  legacyAuthGuest: "auth.guest",
   themeMode: "settings.themeMode",
   language: "settings.language",
   /** Sales may only use products that already exist in inventory. */
