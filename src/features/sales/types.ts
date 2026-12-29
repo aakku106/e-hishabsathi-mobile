@@ -12,6 +12,7 @@ export type SalesEntry = {
   color: string | null;
   clientBatchId: string | null;
   soldAt: string;
+  bsDate: string | null;
 };
 
 export type CreateSalesEntryInput = {

@@ -8,7 +8,7 @@ Reusable helper functions used by two or more features. Feature-specific helpers
 | --- | --- | --- |
 | `calculations.ts` | `sum`, `average`, `percentage`, `changePercent`, `profit`, `grossProfit` | Generic math helpers |
 | `currency.ts` | `parseCurrency`, `formatCurrencyAmount`, `sumAmounts` | Currency parsing and formatting helpers |
-| `date.ts` | `formatDate`, `formatTime`, `formatDateTime`, `startOfDay/Week/Month/Year`, `daysAgo`, `isOverdue`, `NEPALI_MONTHS`, `nepalMonthForDate`, `lastMonths`, `lastWeekdayLabels` | Date helpers built on Day.js |
+| `date.ts` | `formatDate`, `formatTime`, `formatDateTime`, `parseSqliteTimestamp`, `toLocalDayjs`, `toBsDate`, `toBsMonthKey`, `nextBsMonth`, `bsMonthDateRange`, `bsMonthStartSqliteTimestamp`, `startOfDay/Week/Month/Year`, `formatLocalDate`, `toSqliteTimestamp`, `daysAgo`, `isOverdue`, `NEPALI_MONTHS`, `nepalMonthForDate`, `lastMonths`, `lastWeekdayLabels` | Date, timezone, and AD↔BS helpers built on Day.js and `nepali-date-converter` |
 | `dialogs.ts` | `confirmAction`, `notify` | Cross-platform confirmation/info dialogs (`Alert.alert` is a no-op on web) |
 | `formatter.ts` | `formatCurrency`, `formatNumber`, `formatPercentage` | General display formatting |
 | `haptics.ts` | `hapticSelection`, `hapticSuccess`, `hapticWarning`, `hapticError`, `hapticImpact`, `hapticDestructive` | Fire-and-forget haptic feedback with silent failure on unsupported devices |
@@ -32,6 +32,7 @@ hapticSuccess();
 ## Notes
 
 - `formatCurrency` lives in `formatter.ts`; `currency.ts` is for parsing and currency-specific helpers.
+- Date storage conventions: SQLite `datetime('now')` columns (`sold_at`, `purchased_at`, `created_at`, etc.) are UTC in `YYYY-MM-DD HH:MM:SS` form; parse them as UTC and display/compare in local time via the helpers above. Local calendar dates (`due_date`, `transaction_date`, `entry_date`, `bs_date`) are date-only `YYYY-MM-DD` strings and must never be shifted through UTC. All AD↔BS conversions go through `nepali-date-converter`; do not write a custom BS formula.
 - `haptics.ts` is the only place that imports `expo-haptics`. Use `hapticSuccess()` after a write, `hapticError()` for validation or failed writes, `hapticDestructive()` for logout/delete-all-data, and `hapticSelection()` for tab switches and preference toggles. Helpers swallow rejections, so they are safe on web and unsupported devices.
 - Keep feature-only calculations (`groupSales()`, `calculateDiscount()`) inside the feature's own `utils/`, per Rules 3/4 in the architecture guide.
 - Full form validation belongs in each feature's `validation.ts` using Zod; `shared/utils/validation.ts` only holds reusable primitives.

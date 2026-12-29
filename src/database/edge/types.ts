@@ -58,6 +58,7 @@ export type LocalUdaaroLedgerEntry = {
   transactionType: LedgerTransactionType;
   amount: number;
   transactionDate: string;
+  bsDate: string | null;
   notes: string | null;
   isCleared: boolean;
   createdAt: string;

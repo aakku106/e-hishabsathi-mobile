@@ -1,8 +1,10 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { memo, useMemo, useRef, useState } from "react";
+import dayjs from "dayjs";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -26,6 +28,7 @@ import { BorderWidth, Radius } from "@/shared/constants/radius";
 import { tierBoxShadow } from "@/shared/constants/shadows";
 import { Spacing } from "@/shared/constants/spacing";
 import { FontSize, FontWeight } from "@/shared/constants/typography";
+import { nepalMonthForDate } from "@/shared/utils/date";
 import { useDeviceTier, type DeviceTier } from "@/shared/utils/deviceTier";
 import { formatCurrency } from "@/shared/utils/formatter";
 import { hapticError, hapticSuccess } from "@/shared/utils/haptics";
@@ -75,7 +78,38 @@ export default function PurchaseScreen() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isListening, setIsListening] = useState(false);
   const [headerHeight, setHeaderHeight] = useState(0);
+  const [monthLabel, setMonthLabel] = useState(() => nepalMonthForDate());
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    const scheduleRefresh = () => {
+      if (timer) clearTimeout(timer);
+      const now = dayjs();
+      const delay = Math.max(
+        1000,
+        now.add(1, "day").startOf("day").diff(now),
+      );
+      timer = setTimeout(() => {
+        setMonthLabel(nepalMonthForDate());
+        scheduleRefresh();
+      }, delay);
+    };
+
+    scheduleRefresh();
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        setMonthLabel(nepalMonthForDate());
+        scheduleRefresh();
+      }
+    });
+
+    return () => {
+      if (timer) clearTimeout(timer);
+      subscription.remove();
+    };
+  }, []);
 
   const { data: entries = [], isLoading } = usePurchaseEntries();
   const { data: summary } = usePurchaseSummary();
@@ -390,7 +424,7 @@ export default function PurchaseScreen() {
               accent
             />
             <Text style={styles.monthText}>
-              This Month (May){" "}
+              This Month ({monthLabel}){" "}
               <MaterialCommunityIcons
                 name="calendar-month-outline"
                 size={18}

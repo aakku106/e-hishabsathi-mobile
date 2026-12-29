@@ -4,8 +4,11 @@ import { PRODUCT_STOCK_VALUE_EXPRESSION } from "@/database/products";
 import { getDatabase } from "@/database/sqlite";
 import { profit as calculateProfit } from "@/shared/utils/calculations";
 import {
+  bsMonthDateRange,
+  bsMonthStartSqliteTimestamp,
   lastMonths,
   lastWeekdayLabels,
+  toBsMonthKey,
   toSqliteTimestamp,
 } from "@/shared/utils/date";
 import { formatCurrency } from "@/shared/utils/formatter";
@@ -38,16 +41,18 @@ type DashboardQueryRow = {
 };
 
 /**
- * Local calendar boundaries for the selected period. `toSqliteTimestamp`
+ * Local calendar boundaries for the non-BS-month periods. `toSqliteTimestamp`
  * converts them to UTC so they compare directly with `sold_at`, which SQLite
- * stores in UTC.
+ * stores in UTC. The `month` period is a Nepali (BS) month and uses `bs_date`
+ * instead.
  */
-function periodStart(period: DashboardPeriod): Dayjs {
-  const now = dayjs();
+function periodStart(
+  period: Exclude<DashboardPeriod, "month">,
+  now: Dayjs,
+): Dayjs {
   if (period === "today") return now.startOf("day");
   if (period === "week") return now.subtract(6, "day").startOf("day");
-  if (period === "year") return now.startOf("year");
-  return now.startOf("month");
+  return now.startOf("year");
 }
 
 export type ProfitSummary = {
@@ -93,19 +98,37 @@ export async function fetchDashboardData(
   const db = getDatabase();
   if (!db) throw new Error("Database is not ready yet");
 
-  const start = toSqliteTimestamp(periodStart(period));
-  const monthTrendStart = toSqliteTimestamp(
-    dayjs().subtract(6, "month").startOf("month"),
-  );
-  // `sold_at` is stored in UTC. The bounds above are local period starts
-  // converted to UTC, which filters correctly, but the chart buckets must be
-  // converted back to local time too. Otherwise a sale just after local
-  // midnight is grouped under the previous UTC weekday or month.
+  const now = dayjs();
+  const currentBsMonth = toBsMonthKey(now.toDate());
+  const currentBsRange = bsMonthDateRange(currentBsMonth);
+  const trendMonths = lastMonths(7, now.toDate());
+  const trendStart = `${trendMonths[0].month}-01`;
+
+  // The "This Month" period follows the Nepali (BS) calendar, using the
+  // stored `bs_date` column. Other periods are local AD calendar boundaries
+  // converted to UTC to compare with `sold_at`/`created_at`. Reuse one
+  // captured boundary so midnight cannot split the sales and udharo filters.
+  let salesWhere: string;
+  let salesParams: string[];
+  let udharoStart: string;
+  if (period === "month") {
+    salesWhere = "bs_date >= ? AND bs_date < ?";
+    salesParams = [currentBsRange.start, currentBsRange.endExclusive];
+    udharoStart = bsMonthStartSqliteTimestamp(currentBsMonth);
+  } else {
+    const start = toSqliteTimestamp(periodStart(period, now));
+    salesWhere = "sold_at >= ?";
+    salesParams = [start];
+    udharoStart = start;
+  }
+
+  // `sold_at` is stored in UTC, so the weekday bucket is converted to local
+  // time. The month trend uses `bs_date`, which is already the local BS date.
   const rows = await db.getAllAsync<DashboardQueryRow>(
     `SELECT
        'stats' AS rowType,
-       (SELECT COALESCE(SUM(amount), 0) FROM sales_entries WHERE sold_at >= ?) AS totalSales,
-       (SELECT COALESCE(SUM(${SALES_COST_EXPRESSION}), 0) FROM sales_entries WHERE sold_at >= ?) AS totalCost,
+       (SELECT COALESCE(SUM(amount), 0) FROM sales_entries WHERE ${salesWhere}) AS totalSales,
+       (SELECT COALESCE(SUM(${SALES_COST_EXPRESSION}), 0) FROM sales_entries WHERE ${salesWhere}) AS totalCost,
        (SELECT COALESCE(SUM(amount), 0) FROM udharo_entries WHERE created_at >= ?) AS totalUdharo,
        (SELECT COALESCE(SUM(${PRODUCT_STOCK_VALUE_EXPRESSION}), 0) FROM products) AS stockValue,
        (SELECT COUNT(*) FROM products WHERE stock_quantity < 10) AS lowStockCount,
@@ -120,7 +143,7 @@ export async function fetchDashboardData(
        COALESCE(SUM(amount), 0),
        NULL
      FROM sales_entries
-     WHERE sold_at >= ?
+     WHERE ${salesWhere}
      GROUP BY weekday
      UNION ALL
      SELECT
@@ -128,15 +151,16 @@ export async function fetchDashboardData(
        NULL, NULL, NULL, NULL, NULL,
        NULL,
        COALESCE(SUM(amount), 0),
-       strftime('%Y-%m', sold_at, 'localtime') AS month
+       substr(bs_date, 1, 7) AS month
      FROM sales_entries
-     WHERE sold_at >= ?
+     WHERE bs_date >= ? AND bs_date < ?
      GROUP BY month`,
-    start,
-    start,
-    start,
-    start,
-    monthTrendStart,
+    ...salesParams, // totalSales
+    ...salesParams, // totalCost
+    udharoStart,
+    ...salesParams, // income bars
+    trendStart,
+    currentBsRange.endExclusive,
   );
 
   const statsRow = rows.find((row) => row.rowType === "stats");
@@ -208,16 +232,14 @@ export async function fetchDashboardData(
     1,
     ...monthTrend.map((point) => point.amount),
   );
-  const trend: DashboardTrendPoint[] = lastMonths(7).map(
-    ({ label, month }) => {
-      const amount = trendMap.get(month) ?? 0;
-      return {
-        label,
-        value: Math.round((amount / maxTrendAmount) * 68),
-        amount,
-      };
-    },
-  );
+  const trend: DashboardTrendPoint[] = trendMonths.map(({ label, month }) => {
+    const amount = trendMap.get(month) ?? 0;
+    return {
+      label,
+      value: Math.round((amount / maxTrendAmount) * 68),
+      amount,
+    };
+  });
 
   return { stats, bars, trend };
 }

@@ -1,6 +1,7 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 
 import { getDatabase } from "@/database/sqlite";
+import { toBsDate } from "@/shared/utils/date";
 import { generateUuid } from "@/shared/utils/uuid";
 
 import type {
@@ -14,6 +15,7 @@ type LedgerRow = {
   transaction_type: string;
   amount: number;
   transaction_date: string;
+  bs_date: string | null;
   notes: string | null;
   is_cleared: number;
   created_at: string;
@@ -36,6 +38,7 @@ function mapLedgerRow(row: LedgerRow): LocalUdaaroLedgerEntry {
     transactionType: row.transaction_type as LedgerTransactionType,
     amount: row.amount,
     transactionDate: row.transaction_date,
+    bsDate: row.bs_date,
     notes: row.notes,
     isCleared: row.is_cleared === 1,
     createdAt: row.created_at,
@@ -50,14 +53,16 @@ export async function createLedgerEntry(
   if (!db) throw new Error("Database is not ready yet");
 
   const id = generateUuid();
+  const bsDate = toBsDate(input.transactionDate);
   await db.runAsync(
-    `INSERT INTO local_udaaro_ledger (id, customer_id, transaction_type, amount, transaction_date, notes, udharo_entry_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO local_udaaro_ledger (id, customer_id, transaction_type, amount, transaction_date, bs_date, notes, udharo_entry_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     id,
     input.customerId,
     input.transactionType,
     input.amount,
     input.transactionDate,
+    bsDate,
     input.notes ?? null,
     input.udharoEntryId ?? null,
   );

@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 export const MIGRATIONS: { version: number; name: string; sql: string }[] = [
   {
@@ -193,6 +193,19 @@ export const MIGRATIONS: { version: number; name: string; sql: string }[] = [
       DROP INDEX IF EXISTS idx_products_name;
       CREATE INDEX IF NOT EXISTS idx_products_name_nocase
       ON products (name COLLATE NOCASE);
+    `,
+  },
+  {
+    version: 8,
+    name: "bs_dates",
+    sql: `
+      ALTER TABLE sales_entries ADD COLUMN bs_date TEXT;
+      ALTER TABLE purchase_entries ADD COLUMN bs_date TEXT;
+      ALTER TABLE local_udaaro_ledger ADD COLUMN bs_date TEXT;
+
+      CREATE INDEX IF NOT EXISTS idx_sales_entries_bs_date ON sales_entries (bs_date);
+      CREATE INDEX IF NOT EXISTS idx_purchase_entries_bs_date ON purchase_entries (bs_date);
+      CREATE INDEX IF NOT EXISTS idx_udaaro_ledger_bs_date ON local_udaaro_ledger (bs_date);
     `,
   },
 ];

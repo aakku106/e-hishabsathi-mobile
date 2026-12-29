@@ -6,6 +6,7 @@ export type PurchaseEntry = {
   price: number;
   amount: number;
   purchasedAt: string;
+  bsDate: string | null;
 };
 
 export type CreatePurchaseEntryInput = {
