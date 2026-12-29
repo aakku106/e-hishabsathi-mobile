@@ -1,6 +1,7 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 
 import { getDatabase } from "@/database/sqlite";
+import { getActiveOwnerId } from "@/database/ownership";
 import { toBsDate } from "@/shared/utils/date";
 import { generateUuid } from "@/shared/utils/uuid";
 
@@ -48,15 +49,26 @@ function mapLedgerRow(row: LedgerRow): LocalUdaaroLedgerEntry {
 export async function createLedgerEntry(
   input: CreateLedgerEntryInput,
   database?: SQLiteDatabase,
+  ownerId = getActiveOwnerId(),
 ): Promise<string> {
   const db = database ?? getDatabase();
   if (!db) throw new Error("Database is not ready yet");
 
+  const ownedCustomer = await db.getFirstAsync<{ id: string }>(
+    "SELECT id FROM local_udaaro_customers WHERE id = ? AND owner_id = ?",
+    input.customerId,
+    ownerId,
+  );
+  if (!ownedCustomer) {
+    throw new Error("Customer does not belong to the active owner");
+  }
+
   const id = generateUuid();
   const bsDate = toBsDate(input.transactionDate);
   await db.runAsync(
-    `INSERT INTO local_udaaro_ledger (id, customer_id, transaction_type, amount, transaction_date, bs_date, notes, udharo_entry_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO local_udaaro_ledger (owner_id, id, customer_id, transaction_type, amount, transaction_date, bs_date, notes, udharo_entry_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ownerId,
     id,
     input.customerId,
     input.transactionType,
@@ -76,7 +88,10 @@ export async function fetchLedgerForCustomer(
   if (!db) return [];
 
   const rows = await db.getAllAsync<LedgerRow>(
-    "SELECT * FROM local_udaaro_ledger WHERE customer_id = ? ORDER BY transaction_date DESC, created_at DESC",
+    `SELECT * FROM local_udaaro_ledger
+     WHERE owner_id = ? AND customer_id = ?
+     ORDER BY transaction_date DESC, created_at DESC`,
+    getActiveOwnerId(),
     customerId,
   );
 
@@ -96,7 +111,8 @@ export async function fetchCustomerBalance(
        0
      ) as balance
      FROM local_udaaro_ledger
-     WHERE customer_id = ?`,
+     WHERE owner_id = ? AND customer_id = ?`,
+    getActiveOwnerId(),
     customerId,
   );
 
@@ -111,8 +127,9 @@ export async function markLedgerEntryCleared(
   if (!db) return;
 
   await db.runAsync(
-    "UPDATE local_udaaro_ledger SET is_cleared = ? WHERE id = ?",
+    "UPDATE local_udaaro_ledger SET is_cleared = ? WHERE id = ? AND owner_id = ?",
     cleared ? 1 : 0,
     id,
+    getActiveOwnerId(),
   );
 }

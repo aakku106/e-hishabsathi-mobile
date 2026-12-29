@@ -2,6 +2,7 @@ import dayjs from "dayjs";
 
 import { getDatabase } from "@/database/sqlite";
 import { mapCamelCase, withExclusiveTransaction } from "@/database/helpers";
+import { getActiveOwnerId } from "@/database/ownership";
 import {
   ENTITY_TYPE,
   createLedgerEntry,
@@ -49,7 +50,13 @@ export async function fetchSalesEntries(): Promise<SalesEntry[]> {
   if (!db) return [];
 
   const rows = await db.getAllAsync<SalesRow>(
-    "SELECT id, product, product_id, quantity, price, amount, customer, cost_price, extra_detail, extra_value, color, client_batch_id, sold_at, bs_date FROM sales_entries ORDER BY sold_at DESC, id DESC LIMIT 100",
+    `SELECT id, product, product_id, quantity, price, amount, customer, cost_price,
+            extra_detail, extra_value, color, client_batch_id, sold_at, bs_date
+     FROM sales_entries
+     WHERE owner_id = ?
+     ORDER BY sold_at DESC, id DESC
+     LIMIT 100`,
+    getActiveOwnerId(),
   );
 
   return rows.map((row) =>
@@ -83,6 +90,7 @@ export async function createSalesBatch(
   const bsDate = toBsDate(entryDate);
   const soldAt = toSqliteTimestamp(now);
 
+  const ownerId = getActiveOwnerId();
   await withExclusiveTransaction(db, async (txn) => {
     let batchTotal = 0;
 
@@ -94,21 +102,25 @@ export async function createSalesBatch(
       // The Sales page setting can forbid selling anything that isn't already
       // in inventory, in which case an unknown name aborts the batch.
       if (productId == null && input.requireInventory) {
-        productId = await findProductIdByName(txn, item.product);
+        productId = await findProductIdByName(txn, item.product, ownerId);
         if (productId == null) {
           throw new Error(`"${item.product}" is not in inventory`);
         }
       }
 
       if (productId == null) {
-        productId = await findOrCreateProduct(txn, item.product, {
-          price: item.price,
-        });
+        productId = await findOrCreateProduct(
+          txn,
+          item.product,
+          { price: item.price },
+          ownerId,
+        );
       }
 
       const product = await txn.getFirstAsync<{ cost_price: number | null }>(
-        "SELECT cost_price FROM products WHERE id = ?",
+        "SELECT cost_price FROM products WHERE id = ? AND owner_id = ?",
         productId,
+        ownerId,
       );
       if (product == null) {
         // The exclusive connection runs without foreign-key enforcement, so a
@@ -119,8 +131,9 @@ export async function createSalesBatch(
       const clientUuid = generateUuid();
 
       await txn.runAsync(
-        `INSERT INTO sales_entries (product, product_id, quantity, price, amount, customer, cost_price, extra_detail, extra_value, color, client_uuid, client_batch_id, sold_at, bs_date)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO sales_entries (owner_id, product, product_id, quantity, price, amount, customer, cost_price, extra_detail, extra_value, color, client_uuid, client_batch_id, sold_at, bs_date)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ownerId,
         item.product,
         productId,
         item.quantity,
@@ -137,7 +150,7 @@ export async function createSalesBatch(
         bsDate,
       );
 
-      await applyStockDelta(txn, productId, -item.quantity);
+      await applyStockDelta(txn, productId, -item.quantity, ownerId);
 
       await enqueueRecord(
         {
@@ -159,6 +172,7 @@ export async function createSalesBatch(
           entryDate,
         },
         txn,
+        ownerId,
       );
 
       batchTotal += item.amount;
@@ -168,11 +182,13 @@ export async function createSalesBatch(
       const customerId = await findOrCreateCustomer(
         { fullName: customerName },
         txn,
+        ownerId,
       );
 
       const receivable = await txn.runAsync(
-        `INSERT INTO udharo_entries (name, amount, due_date, status, customer_id, client_batch_id, created_at)
-         VALUES (?, ?, ?, 'on_track', ?, ?, ?)`,
+        `INSERT INTO udharo_entries (owner_id, name, amount, due_date, status, customer_id, client_batch_id, created_at)
+         VALUES (?, ?, ?, ?, 'on_track', ?, ?, ?)`,
+        ownerId,
         customerName,
         batchTotal,
         input.dueDate ?? null,
@@ -190,6 +206,7 @@ export async function createSalesBatch(
           udharoEntryId: receivable.lastInsertRowId,
         },
         txn,
+        ownerId,
       );
     }
   });
@@ -205,17 +222,26 @@ export async function deleteSalesEntry(id: number): Promise<void> {
   const db = getDatabase();
   if (!db) return;
 
+  const ownerId = getActiveOwnerId();
   await db.withTransactionAsync(async () => {
     const row = await db.getFirstAsync<{
       product_id: number | null;
       quantity: number;
-    }>("SELECT product_id, quantity FROM sales_entries WHERE id = ?", id);
+    }>(
+      "SELECT product_id, quantity FROM sales_entries WHERE id = ? AND owner_id = ?",
+      id,
+      ownerId,
+    );
 
-    await db.runAsync("DELETE FROM sales_entries WHERE id = ?", id);
+    await db.runAsync(
+      "DELETE FROM sales_entries WHERE id = ? AND owner_id = ?",
+      id,
+      ownerId,
+    );
 
     // Removing a sale puts the goods back on the shelf.
     if (row?.product_id) {
-      await applyStockDelta(db, row.product_id, row.quantity);
+      await applyStockDelta(db, row.product_id, row.quantity, ownerId);
     }
   });
 }
@@ -231,7 +257,12 @@ export async function fetchSalesSummary(): Promise<SalesSummary> {
     totalQuantity: number;
     entryCount: number;
   }>(
-    "SELECT COALESCE(SUM(amount), 0) as totalAmount, COALESCE(SUM(quantity), 0) as totalQuantity, COUNT(*) as entryCount FROM sales_entries",
+    `SELECT COALESCE(SUM(amount), 0) as totalAmount,
+            COALESCE(SUM(quantity), 0) as totalQuantity,
+            COUNT(*) as entryCount
+     FROM sales_entries
+     WHERE owner_id = ?`,
+    getActiveOwnerId(),
   );
 
   return {

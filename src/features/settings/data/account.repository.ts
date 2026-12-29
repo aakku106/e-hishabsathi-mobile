@@ -1,4 +1,5 @@
 import { getDatabase } from "@/database/sqlite";
+import { getActiveOwnerId } from "@/database/ownership";
 
 const ACCOUNT_DATA_TABLES = [
   "local_udaaro_ledger",
@@ -10,17 +11,16 @@ const ACCOUNT_DATA_TABLES = [
   "products",
   "local_udaaro_customers",
   "businesses",
-  "app_settings",
 ] as const;
 
 export async function deleteAllAccountData(): Promise<void> {
   const db = getDatabase();
   if (!db) throw new Error("Database is not ready yet");
 
+  const ownerId = getActiveOwnerId();
   await db.withTransactionAsync(async () => {
     for (const table of ACCOUNT_DATA_TABLES) {
-      await db.runAsync(`DELETE FROM ${table}`);
+      await db.runAsync(`DELETE FROM ${table} WHERE owner_id = ?`, ownerId);
     }
-    await db.runAsync("DELETE FROM sqlite_sequence");
   });
 }

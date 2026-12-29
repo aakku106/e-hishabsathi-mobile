@@ -2,6 +2,7 @@ import dayjs from "dayjs";
 
 import { getDatabase } from "@/database/sqlite";
 import { mapCamelCase } from "@/database/helpers";
+import { getActiveOwnerId } from "@/database/ownership";
 import { createLedgerEntry, findOrCreateCustomer } from "@/database/edge";
 import { formatLocalDate, toSqliteTimestamp } from "@/shared/utils/date";
 
@@ -52,8 +53,11 @@ export async function fetchUdharoEntries(): Promise<UdharoEntry[]> {
             u.customer_id, u.created_at,
             c.phone_number
      FROM udharo_entries u
-     LEFT JOIN local_udaaro_customers c ON c.id = u.customer_id
+     LEFT JOIN local_udaaro_customers c
+       ON c.id = u.customer_id AND c.owner_id = u.owner_id
+     WHERE u.owner_id = ?
      ORDER BY u.created_at DESC, u.id DESC LIMIT 100`,
+    getActiveOwnerId(),
   );
 
   return rows.map((row) => {
@@ -74,16 +78,22 @@ export async function createUdharoEntry(
   const entryDate = formatLocalDate(now.toDate());
   const createdAt = toSqliteTimestamp(now);
 
+  const ownerId = getActiveOwnerId();
   await db.withTransactionAsync(async () => {
     // One customer row per name, shared with credit sales.
-    const customerId = await findOrCreateCustomer({
-      fullName: input.name,
-      phoneNumber: input.phoneNumber ?? null,
-    });
+    const customerId = await findOrCreateCustomer(
+      {
+        fullName: input.name,
+        phoneNumber: input.phoneNumber ?? null,
+      },
+      db,
+      ownerId,
+    );
 
     const entry = await db.runAsync(
-      `INSERT INTO udharo_entries (name, amount, due_date, status, customer_id, created_at)
-       VALUES (?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO udharo_entries (owner_id, name, amount, due_date, status, customer_id, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      ownerId,
       input.name,
       input.amount,
       input.dueDate ?? null,
@@ -92,22 +102,30 @@ export async function createUdharoEntry(
       createdAt,
     );
 
-    await createLedgerEntry({
-      customerId,
-      transactionType: "CREDIT_GIVEN",
-      amount: input.amount,
-      transactionDate: entryDate,
-      udharoEntryId: entry.lastInsertRowId,
-    });
-
-    if (input.status === "paid") {
-      await createLedgerEntry({
+    await createLedgerEntry(
+      {
         customerId,
-        transactionType: "PAYMENT_RECEIVED",
+        transactionType: "CREDIT_GIVEN",
         amount: input.amount,
         transactionDate: entryDate,
         udharoEntryId: entry.lastInsertRowId,
-      });
+      },
+      db,
+      ownerId,
+    );
+
+    if (input.status === "paid") {
+      await createLedgerEntry(
+        {
+          customerId,
+          transactionType: "PAYMENT_RECEIVED",
+          amount: input.amount,
+          transactionDate: entryDate,
+          udharoEntryId: entry.lastInsertRowId,
+        },
+        db,
+        ownerId,
+      );
     }
   });
 }
@@ -116,13 +134,19 @@ export async function deleteUdharoEntry(id: number): Promise<void> {
   const db = getDatabase();
   if (!db) return;
 
+  const ownerId = getActiveOwnerId();
   await db.withTransactionAsync(async () => {
     // The ledger rows belong to this entry, so they go with it.
     await db.runAsync(
-      "DELETE FROM local_udaaro_ledger WHERE udharo_entry_id = ?",
+      "DELETE FROM local_udaaro_ledger WHERE owner_id = ? AND udharo_entry_id = ?",
+      ownerId,
       id,
     );
-    await db.runAsync("DELETE FROM udharo_entries WHERE id = ?", id);
+    await db.runAsync(
+      "DELETE FROM udharo_entries WHERE owner_id = ? AND id = ?",
+      ownerId,
+      id,
+    );
   });
 }
 
@@ -147,7 +171,9 @@ export async function fetchUdharoSummary(): Promise<UdharoSummary> {
          SUM(CASE WHEN ${EFFECTIVE_STATUS_SQL} = 'overdue' THEN 1 ELSE 0 END),
          0
        ) as overdueCount
-     FROM udharo_entries`,
+     FROM udharo_entries
+     WHERE owner_id = ?`,
+    getActiveOwnerId(),
   );
 
   return {
