@@ -2,6 +2,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { Stack } from "expo-router";
 import { useEffect } from "react";
 
+import { GuestImportPrompt } from "../features/guest-import/GuestImportPrompt";
 import { hydrateStores } from "../lib/hydration";
 import { QueryProvider } from "../providers/QueryProvider";
 import { SQLiteProvider, useSQLite } from "../providers/SQLiteProvider";
@@ -34,6 +35,7 @@ export default function RootLayout() {
                 animation: "slide_from_right",
               }}
             />
+            <GuestImportPrompt />
           </ThemeProvider>
         </SQLiteProvider>
       </QueryProvider>

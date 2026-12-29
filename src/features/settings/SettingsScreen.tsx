@@ -15,6 +15,9 @@ import { useMemo, useState } from "react";
 
 import { APP } from "@/config/app";
 import { setSetting, SETTING_KEYS } from "@/database/helpers/settings";
+import { GuestImportModal } from "@/features/guest-import/components/GuestImportModal";
+import { useGuestDataCounts } from "@/features/guest-import/hooks/useGuestDataCounts";
+import { shouldShowSettingsGuestImport } from "@/features/guest-import/utils";
 import { persistTabSwipe, persistThemeMode } from "@/lib/hydration";
 import { persistSetting } from "@/features/settings/utils/persistSetting";
 import { useTheme, type ThemeMode } from "@/providers/ThemeProvider";
@@ -54,6 +57,9 @@ const COPY = {
     products: "Products and stock",
     tax: "Tax / VAT",
     vat: "Monthly VAT summary",
+    importGuestData: "Import guest data",
+    importGuestDataHint:
+      "Move guest sales, purchases, products and udharo into this account",
     pages: "Pages",
     sales: "Sales",
     buy: "Buy",
@@ -113,6 +119,9 @@ const COPY = {
     products: "उत्पादन र स्टक",
     tax: "कर / VAT",
     vat: "मासिक VAT सारांश",
+    importGuestData: "अतिथि डेटा आयात गर्नुहोस्",
+    importGuestDataHint:
+      "अतिथिका बिक्री, खरिद, उत्पादन र उधारो यो खातामा सार्नुहोस्",
     pages: "पृष्ठहरू",
     sales: "बिक्री",
     buy: "खरिद",
@@ -238,7 +247,17 @@ export default function SettingsScreen() {
   const router = useRouter();
   const profile = useAuthStore((state) => state.profile);
   const isGuest = useAuthStore((state) => state.isGuest);
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const accountProfile = isGuest ? null : profile;
+  const guestCountsQuery = useGuestDataCounts(accountProfile !== null);
+  const showGuestImport = shouldShowSettingsGuestImport(
+    {
+      isAuthenticated,
+      isGuest,
+      hasProfile: profile !== null,
+    },
+    guestCountsQuery.data,
+  );
   const {
     themeMode,
     setThemeMode,
@@ -256,6 +275,7 @@ export default function SettingsScreen() {
   );
   const styles = useMemo(() => createStyles(colors, tier), [colors, tier]);
   const [headerHeight, setHeaderHeight] = useState(0);
+  const [guestImportVisible, setGuestImportVisible] = useState(false);
 
   const deviceInfo = getDeviceTierInfo();
   const tierName =
@@ -428,6 +448,41 @@ export default function SettingsScreen() {
                 color={colors.textMuted}
               />
             </TouchableOpacity>
+
+            {showGuestImport && (
+              <>
+                <View style={styles.rowDivider} />
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  style={styles.linkRow}
+                  activeOpacity={0.8}
+                  onPress={() => {
+                    hapticSelection();
+                    setGuestImportVisible(true);
+                  }}>
+                  <View style={styles.linkIcon}>
+                    <MaterialCommunityIcons
+                      name="database-import-outline"
+                      size={20}
+                      color={colors.primary}
+                    />
+                  </View>
+                  <View style={styles.linkTextWrap}>
+                    <Text style={styles.settingLabel}>
+                      {copy.importGuestData}
+                    </Text>
+                    <Text style={styles.settingHint}>
+                      {copy.importGuestDataHint}
+                    </Text>
+                  </View>
+                  <MaterialCommunityIcons
+                    name="chevron-right"
+                    size={22}
+                    color={colors.textMuted}
+                  />
+                </TouchableOpacity>
+              </>
+            )}
           </View>
         </View>
 
@@ -655,6 +710,14 @@ export default function SettingsScreen() {
           </View>
         </View>
       </ScrollView>
+
+      {guestImportVisible && accountProfile && (
+        <GuestImportModal
+          visible={guestImportVisible}
+          accountId={accountProfile.accountId}
+          onClose={() => setGuestImportVisible(false)}
+        />
+      )}
     </SafeAreaView>
   );
 }
