@@ -53,6 +53,7 @@ const options = [
 ## Notes
 
 - Single-selection only; the previous modal + `FlatList` multi-select behavior was removed with the move to `@expo/ui` `Picker`.
+- If `options` changes and no longer contains the selected value, the current selection is kept (and included in the picker items) until the parent selects a replacement.
 - On Android the native Material text field owns its own background and chrome; `bgColor`, `borderColor`, and `buttonStyle` chrome is applied only on iOS (with `containerStyle` applying on all platforms).
 - The default export is also `Dropdown`.
 - The folder name is historical; rename it only as part of a deliberate component move.

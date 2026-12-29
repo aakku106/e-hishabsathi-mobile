@@ -61,8 +61,16 @@ export const Dropdown: React.FC<DropdownProps> = ({
 
   const selectedOption =
     options.find((option) => option.value === selected?.value) ??
+    selected ??
     options[0] ??
     null;
+  // Keep the current selection selectable when the parent's option list no
+  // longer includes it, so the displayed label cannot drift from the parent.
+  const pickerOptions =
+    selectedOption &&
+    !options.some((option) => option.value === selectedOption.value) ?
+      [selectedOption, ...options]
+    : options;
 
   if (!selectedOption) {
     return (
@@ -98,7 +106,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
             appearance="menu"
             enabled={enabled}
             accessibilityLabel={accessibilityLabel ?? placeholder}>
-            {options.map((option) => (
+            {pickerOptions.map((option) => (
               <Picker.Item
                 key={String(option.value)}
                 label={option.label}

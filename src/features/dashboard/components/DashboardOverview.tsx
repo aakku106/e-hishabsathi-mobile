@@ -26,7 +26,7 @@ import { AppHeader } from "@/shared/components/Header/AppHeader";
 import { AIAssistant } from "@/features/ai/components/AIAssistant";
 import { useDashboardData } from "../hooks/useDashboardData";
 import type { DashboardPeriod } from "../data/dashboard.repository";
-import PeriodDropdown from "./PeriodDropdown";
+import PeriodDropdown from "./period-dropdown";
 
 const PERIOD_OPTIONS: { label: string; value: DashboardPeriod }[] = [
   { label: "Today", value: "today" },

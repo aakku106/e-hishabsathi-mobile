@@ -1,7 +1,7 @@
 import { useTheme } from "@/providers/ThemeProvider";
 import { Colors_DashboardPage, getThemedColors } from "@/shared/constants/colors";
 import { Host, Picker } from "@expo/ui";
-import { Platform, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 export interface PeriodDropdownOption {
   label: string;
@@ -17,7 +17,7 @@ interface PeriodDropdownProps {
 
 /**
  * Android/web fallback for the compact dashboard period selector.
- * iOS uses `PeriodDropdown.ios.tsx` with a SwiftUI `Menu`.
+ * iOS uses `period-dropdown.ios.tsx` with a SwiftUI `Menu`.
  */
 export default function PeriodDropdown({
   options,
@@ -33,7 +33,9 @@ export default function PeriodDropdown({
       <Host
         colorScheme={isDark ? "dark" : "light"}
         seedColor={colors.greenPrimary}
-        matchContents={Platform.OS === "android" ? { vertical: true } : false}
+        matchContents={
+          process.env.EXPO_OS === "android" ? { vertical: true } : false
+        }
         style={styles.host}>
         <Picker
           selectedValue={value}
