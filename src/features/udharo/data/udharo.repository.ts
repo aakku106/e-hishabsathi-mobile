@@ -1,7 +1,9 @@
+import dayjs from "dayjs";
+
 import { getDatabase } from "@/database/sqlite";
 import { mapCamelCase } from "@/database/helpers";
 import { createLedgerEntry, findOrCreateCustomer } from "@/database/edge";
-import { formatLocalDate } from "@/shared/utils/date";
+import { formatLocalDate, toSqliteTimestamp } from "@/shared/utils/date";
 
 import type {
   CreateUdharoEntryInput,
@@ -68,7 +70,9 @@ export async function createUdharoEntry(
   const db = getDatabase();
   if (!db) throw new Error("Database is not ready yet");
 
-  const entryDate = formatLocalDate();
+  const now = dayjs();
+  const entryDate = formatLocalDate(now.toDate());
+  const createdAt = toSqliteTimestamp(now);
 
   await db.withTransactionAsync(async () => {
     // One customer row per name, shared with credit sales.
@@ -79,12 +83,13 @@ export async function createUdharoEntry(
 
     const entry = await db.runAsync(
       `INSERT INTO udharo_entries (name, amount, due_date, status, customer_id, created_at)
-       VALUES (?, ?, ?, ?, ?, datetime('now'))`,
+       VALUES (?, ?, ?, ?, ?, ?)`,
       input.name,
       input.amount,
       input.dueDate ?? null,
       input.status ?? "on_track",
       customerId,
+      createdAt,
     );
 
     await createLedgerEntry({

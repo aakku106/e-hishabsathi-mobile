@@ -26,6 +26,7 @@ import { BorderWidth, Radius } from "@/shared/constants/radius";
 import { tierBoxShadow } from "@/shared/constants/shadows";
 import { Spacing } from "@/shared/constants/spacing";
 import { FontSize, FontWeight } from "@/shared/constants/typography";
+import { nepalMonthForDate } from "@/shared/utils/date";
 import { useDeviceTier, type DeviceTier } from "@/shared/utils/deviceTier";
 import { formatCurrency } from "@/shared/utils/formatter";
 import { hapticError, hapticSuccess } from "@/shared/utils/haptics";
@@ -390,7 +391,7 @@ export default function PurchaseScreen() {
               accent
             />
             <Text style={styles.monthText}>
-              This Month (May){" "}
+              This Month ({nepalMonthForDate()}){" "}
               <MaterialCommunityIcons
                 name="calendar-month-outline"
                 size={18}

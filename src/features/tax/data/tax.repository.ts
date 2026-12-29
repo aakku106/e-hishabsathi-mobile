@@ -1,30 +1,20 @@
-import dayjs from "dayjs";
-
 import { getDatabase } from "@/database/sqlite";
-import { toSqliteTimestamp } from "@/shared/utils/date";
+import { bsMonthDateRange, lastMonths } from "@/shared/utils/date";
 
 import { VAT_RATE, type TaxSummary } from "../types";
 
 export function taxMonthOptions(count = 12): { label: string; value: string }[] {
-  const options: { label: string; value: string }[] = [];
-  for (let i = count - 1; i >= 0; i--) {
-    const date = dayjs().subtract(i, "month");
-    options.push({
-      label: date.format("MMM YYYY"),
-      value: date.format("YYYY-MM"),
-    });
-  }
-  return options;
+  return lastMonths(count).map(({ label, month }) => ({
+    label: `${label} ${month.slice(0, 4)}`,
+    value: month,
+  }));
 }
 
 export async function fetchTaxSummary(month: string): Promise<TaxSummary> {
   const db = getDatabase();
-  // `sold_at` / `purchased_at` are stored in UTC by `datetime('now')`, while
-  // the selected month is a local calendar month. Convert both local
-  // boundaries to SQLite's UTC text form before comparing; the helper also
-  // keeps the space separator SQLite uses.
-  const monthStart = toSqliteTimestamp(dayjs(`${month}-01`));
-  const monthEnd = toSqliteTimestamp(dayjs(`${month}-01`).add(1, "month"));
+  // `month` is a BS month key (`YYYY-MM`); `bs_date` stores the local BS
+  // date (`YYYY-MM-DD`), so the range comparison needs no UTC conversion.
+  const { start, endExclusive } = bsMonthDateRange(month);
 
   if (!db) {
     return {
@@ -43,18 +33,18 @@ export async function fetchTaxSummary(month: string): Promise<TaxSummary> {
     amount: number;
     count: number;
   }>(
-    "SELECT COALESCE(SUM(amount), 0) as amount, COUNT(*) as count FROM sales_entries WHERE sold_at >= ? AND sold_at < ?",
-    monthStart,
-    monthEnd,
+    "SELECT COALESCE(SUM(amount), 0) as amount, COUNT(*) as count FROM sales_entries WHERE bs_date >= ? AND bs_date < ?",
+    start,
+    endExclusive,
   );
 
   const purchases = await db.getFirstAsync<{
     amount: number;
     count: number;
   }>(
-    "SELECT COALESCE(SUM(amount), 0) as amount, COUNT(*) as count FROM purchase_entries WHERE purchased_at >= ? AND purchased_at < ?",
-    monthStart,
-    monthEnd,
+    "SELECT COALESCE(SUM(amount), 0) as amount, COUNT(*) as count FROM purchase_entries WHERE bs_date >= ? AND bs_date < ?",
+    start,
+    endExclusive,
   );
 
   const taxableSales = sales?.amount ?? 0;

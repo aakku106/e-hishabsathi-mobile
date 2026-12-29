@@ -531,6 +531,7 @@ Rules enforced by the edge layer:
 - Udaaro detail never syncs: udhaaro records are written to the ledger but **not** enqueued into `local_sync_queue`.
 - Idempotency is enforced by the DB constraint (`ON CONFLICT (client_entry_id) DO NOTHING`), not app logic.
 - The dashboard "Total Profit" figure (`total sales − total cost`, where cost is `cost_price × quantity`) is computed entirely on-device from `sales_entries` — no backend round-trip. It is not a cash-in-hand figure and does not subtract Udharo outstanding.
+- Date handling: columns defaulted by SQLite `datetime('now')` (`sold_at`, `purchased_at`, `created_at`, …) are UTC and must be parsed/displayed in local time. Date-only values (`due_date`, `transaction_date`, `entry_date`) are local calendar dates. `sales_entries`, `purchase_entries`, and `local_udaaro_ledger` also store `bs_date` (`YYYY-MM-DD`, Nepali BS) populated with `nepali-date-converter` at write time; migration v8 adds the column and backfills existing rows without rewriting other columns. Nepali month reports, filters, and charts query `bs_date` directly.
 
 Structure
 
@@ -700,6 +701,7 @@ Only initialization should exist here.
 | Zustand                      | Lightweight global state      |
 | TanStack Query               | Future server synchronization |
 | Day.js                       | Date utilities                |
+| nepali-date-converter        | AD ↔ BS date conversion       |
 | React Native Reanimated      | Animations                    |
 | React Native Gesture Handler | Gesture support               |
 | expo-haptics                 | Haptic feedback               |

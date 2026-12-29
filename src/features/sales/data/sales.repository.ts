@@ -1,3 +1,5 @@
+import dayjs from "dayjs";
+
 import { getDatabase } from "@/database/sqlite";
 import { mapCamelCase, withExclusiveTransaction } from "@/database/helpers";
 import {
@@ -11,7 +13,11 @@ import {
   findOrCreateProduct,
   findProductIdByName,
 } from "@/database/products";
-import { formatLocalDate } from "@/shared/utils/date";
+import {
+  formatLocalDate,
+  toBsDate,
+  toSqliteTimestamp,
+} from "@/shared/utils/date";
 import { generateUuid } from "@/shared/utils/uuid";
 
 import type {
@@ -35,6 +41,7 @@ type SalesRow = {
   color: string | null;
   client_batch_id: string | null;
   sold_at: string;
+  bs_date: string | null;
 };
 
 export async function fetchSalesEntries(): Promise<SalesEntry[]> {
@@ -42,7 +49,7 @@ export async function fetchSalesEntries(): Promise<SalesEntry[]> {
   if (!db) return [];
 
   const rows = await db.getAllAsync<SalesRow>(
-    "SELECT id, product, product_id, quantity, price, amount, customer, cost_price, extra_detail, extra_value, color, client_batch_id, sold_at FROM sales_entries ORDER BY sold_at DESC, id DESC LIMIT 100",
+    "SELECT id, product, product_id, quantity, price, amount, customer, cost_price, extra_detail, extra_value, color, client_batch_id, sold_at, bs_date FROM sales_entries ORDER BY sold_at DESC, id DESC LIMIT 100",
   );
 
   return rows.map((row) =>
@@ -71,7 +78,10 @@ export async function createSalesBatch(
   }
 
   const batchId = generateUuid();
-  const entryDate = formatLocalDate();
+  const now = dayjs();
+  const entryDate = formatLocalDate(now.toDate());
+  const bsDate = toBsDate(entryDate);
+  const soldAt = toSqliteTimestamp(now);
 
   await withExclusiveTransaction(db, async (txn) => {
     let batchTotal = 0;
@@ -109,8 +119,8 @@ export async function createSalesBatch(
       const clientUuid = generateUuid();
 
       await txn.runAsync(
-        `INSERT INTO sales_entries (product, product_id, quantity, price, amount, customer, cost_price, extra_detail, extra_value, color, client_uuid, client_batch_id, sold_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
+        `INSERT INTO sales_entries (product, product_id, quantity, price, amount, customer, cost_price, extra_detail, extra_value, color, client_uuid, client_batch_id, sold_at, bs_date)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         item.product,
         productId,
         item.quantity,
@@ -123,6 +133,8 @@ export async function createSalesBatch(
         item.color ?? null,
         clientUuid,
         batchId,
+        soldAt,
+        bsDate,
       );
 
       await applyStockDelta(txn, productId, -item.quantity);
@@ -160,12 +172,13 @@ export async function createSalesBatch(
 
       const receivable = await txn.runAsync(
         `INSERT INTO udharo_entries (name, amount, due_date, status, customer_id, client_batch_id, created_at)
-         VALUES (?, ?, ?, 'on_track', ?, ?, datetime('now'))`,
+         VALUES (?, ?, ?, 'on_track', ?, ?, ?)`,
         customerName,
         batchTotal,
         input.dueDate ?? null,
         customerId,
         batchId,
+        soldAt,
       );
 
       await createLedgerEntry(

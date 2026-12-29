@@ -1,8 +1,14 @@
+import dayjs from "dayjs";
+
 import { getDatabase } from "@/database/sqlite";
 import { mapCamelCase } from "@/database/helpers";
 import { ENTITY_TYPE, enqueueRecord } from "@/database/edge";
 import { applyStockDelta, findOrCreateProduct } from "@/database/products";
-import { formatLocalDate } from "@/shared/utils/date";
+import {
+  formatLocalDate,
+  toBsDate,
+  toSqliteTimestamp,
+} from "@/shared/utils/date";
 import { generateUuid } from "@/shared/utils/uuid";
 
 import type {
@@ -18,6 +24,7 @@ type PurchaseRow = {
   price: number;
   amount: number;
   purchased_at: string;
+  bs_date: string | null;
 };
 
 export async function fetchPurchaseEntries(): Promise<PurchaseEntry[]> {
@@ -25,7 +32,7 @@ export async function fetchPurchaseEntries(): Promise<PurchaseEntry[]> {
   if (!db) return [];
 
   const rows = await db.getAllAsync<PurchaseRow>(
-    "SELECT id, product, product_id, quantity, price, amount, purchased_at FROM purchase_entries ORDER BY purchased_at DESC, id DESC LIMIT 100",
+    "SELECT id, product, product_id, quantity, price, amount, purchased_at, bs_date FROM purchase_entries ORDER BY purchased_at DESC, id DESC LIMIT 100",
   );
 
   return rows.map((row) =>
@@ -40,6 +47,10 @@ export async function createPurchaseEntry(
   if (!db) throw new Error("Database is not ready yet");
 
   const clientUuid = generateUuid();
+  const now = dayjs();
+  const entryDate = formatLocalDate(now.toDate());
+  const purchasedAt = toSqliteTimestamp(now);
+  const bsDate = toBsDate(entryDate);
 
   await db.withTransactionAsync(async () => {
     // A purchase is what puts stock on the shelf, so it always resolves to a
@@ -52,14 +63,16 @@ export async function createPurchaseEntry(
       }));
 
     await db.runAsync(
-      `INSERT INTO purchase_entries (product, product_id, quantity, price, amount, client_uuid, purchased_at)
-       VALUES (?, ?, ?, ?, ?, ?, datetime('now'))`,
+      `INSERT INTO purchase_entries (product, product_id, quantity, price, amount, client_uuid, purchased_at, bs_date)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       input.product,
       productId,
       input.quantity,
       input.price,
       input.amount,
       clientUuid,
+      purchasedAt,
+      bsDate,
     );
 
     await applyStockDelta(db, productId, input.quantity);
@@ -87,7 +100,7 @@ export async function createPurchaseEntry(
         price: input.price,
         amount: input.amount,
       }),
-      entryDate: formatLocalDate(),
+      entryDate,
     });
   });
 }
