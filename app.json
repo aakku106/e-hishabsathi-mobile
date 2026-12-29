@@ -8,10 +8,10 @@
     "scheme": "ehishabsathimobile",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon",
-      "bundleIdentifier": "com.anonymous.e-hishabsathi-mobile"
+      "bundleIdentifier": "com.adarasha.ehishabsathi"
     },
     "android": {
+      "package": "com.adarasha.ehishabsathi",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -41,6 +41,16 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "58bd61ed-af09-43c5-b7a7-1fc8df103ada"
+      }
     }
   }
 }
