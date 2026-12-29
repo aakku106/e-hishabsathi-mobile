@@ -186,16 +186,10 @@ export default function SalesEntryForm() {
   const recentSales = useSettingsStore((state) => state.recent.sales);
   const aiVoiceEntry = useSettingsStore((state) => state.aiVoiceEntry.sales);
 
-  const handleExtraDetailSelect = (
-    id: string,
-    selected: DropdownOption | DropdownOption[],
-  ) => {
-    const nextValue = Array.isArray(selected) ? selected[0] : selected;
+  const handleExtraDetailSelect = (id: string, selected: DropdownOption) => {
     setProducts((prev) =>
       prev.map((p) =>
-        p.id === id ?
-          { ...p, extraDetail: nextValue ?? null, extraValue: "" }
-        : p,
+        p.id === id ? { ...p, extraDetail: selected, extraValue: "" } : p,
       ),
     );
   };
@@ -613,13 +607,9 @@ export default function SalesEntryForm() {
                           handleExtraDetailSelect(p.id, selected)
                         }
                         bgColor={colors.inputBG}
-                        textColor={colors.textPrimary}
-                        dropdownBgColor={colors.surface}
-                        dropdownTextColor={colors.textPrimary}
                         borderColor={colors.border}
+                        accentColor={colors.primary}
                         buttonStyle={styles.dropdownButton}
-                        textStyle={styles.dropdownText}
-                        dropdownListStyle={styles.dropdownList}
                       />
                     </View>
                   </View>
@@ -1136,17 +1126,6 @@ function createStyles(colors: typeof Colors_SalesPage, tier: DeviceTier) {
     borderColor: colors.border,
     paddingVertical: Spacing.md,
     paddingHorizontal: Spacing.lg,
-  },
-
-  dropdownText: {
-    fontSize: FontSize.md,
-    fontWeight: FontWeight.medium,
-  },
-
-  dropdownList: {
-    borderRadius: Radius.lg,
-    borderWidth: BorderWidth.base,
-    borderColor: colors.border,
   },
 
   extraSection: {

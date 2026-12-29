@@ -690,6 +690,23 @@ Only initialization should exist here.
 
 ---
 
+## AI Assistant Sheet Flow
+
+The Khata Intelligence assistant is a bottom sheet, not a route. `AIAssistant` renders the floating button and mounts `AIOverlay` after the first open; the sheet stays mounted so the native `@expo/ui` `BottomSheet` can finish its dismissal animation. `AIOverlay` keeps the latest `onClose` callback in a ref.
+
+```mermaid
+sequenceDiagram
+  User->>AIAssistant: Press assistant button
+  AIAssistant->>AIAssistant: Set hasOpened and open
+  AIAssistant->>AIOverlay: Render with visible state
+  AIOverlay->>BottomSheet: Present sheet
+  User->>BottomSheet: Dismiss sheet
+  BottomSheet->>AIOverlay: Call dismissal callback
+  AIOverlay->>AIAssistant: Call onClose
+```
+
+---
+
 # 5. Recommended Libraries
 
 | Library                      | Purpose                       |
@@ -705,7 +722,7 @@ Only initialization should exist here.
 | React Native Reanimated      | Animations                    |
 | React Native Gesture Handler | Gesture support               |
 | expo-haptics                 | Haptic feedback               |
-| @gorhom/bottom-sheet         | Bottom sheet component        |
+| @expo/ui                     | Native sheets, pickers, menus |
 | react-native-gifted-charts   | Business charts               |
 | @expo/vector-icons           | Icons                         |
 

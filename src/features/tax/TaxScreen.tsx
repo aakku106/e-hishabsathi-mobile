@@ -66,15 +66,11 @@ export default function TaxScreen() {
             options={options}
             defaultValue={selected}
             placeholder="Select month"
-            maxSelectable={1}
-            onSelect={(option) => setSelected(option as DropdownOption)}
+            onSelect={(option) => setSelected(option)}
             bgColor={colors.surface}
-            textColor={colors.textPrimary}
             borderColor={colors.border}
-            dropdownBgColor={colors.surface}
-            dropdownTextColor={colors.textPrimary}
+            accentColor={colors.primary}
             buttonStyle={styles.monthButton}
-            textStyle={{ fontWeight: FontWeight.semibold }}
           />
         </View>
 

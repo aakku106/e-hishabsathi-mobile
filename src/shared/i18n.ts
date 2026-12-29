@@ -32,6 +32,7 @@ const translations: Record<string, string> = {
   "Total Amount|कुल रकम": "Total Amount",
   "Recent Buys|हालका खरिदहरू": "Recent Buys",
   "Recent udharo|हालका उधारोहरू": "Recent udharo",
+  "Dashboard period|ड्यासबोर्ड अवधि": "Dashboard period",
   "Today|आज": "Today",
   "This Week|यो हप्ता": "This Week",
   "This Month|यो महिना": "This Month",

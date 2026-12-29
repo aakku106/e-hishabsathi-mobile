@@ -1,9 +1,7 @@
-import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -28,6 +26,14 @@ import { AppHeader } from "@/shared/components/Header/AppHeader";
 import { AIAssistant } from "@/features/ai/components/AIAssistant";
 import { useDashboardData } from "../hooks/useDashboardData";
 import type { DashboardPeriod } from "../data/dashboard.repository";
+import PeriodDropdown from "./period-dropdown";
+
+const PERIOD_OPTIONS: { label: string; value: DashboardPeriod }[] = [
+  { label: "Today", value: "today" },
+  { label: "This Week", value: "week" },
+  { label: "This Month", value: "month" },
+  { label: "This Year", value: "year" },
+];
 
 type ToggleProps = {
   active: string;
@@ -108,7 +114,10 @@ export default function DashboardOverview() {
   );
   const styles = useMemo(() => createStyles(colors, tier), [colors, tier]);
   const [period, setPeriod] = useState<DashboardPeriod>("today");
-  const [periodMenuOpen, setPeriodMenuOpen] = useState(false);
+  const periodOptions = PERIOD_OPTIONS.map((option) => ({
+    value: option.value,
+    label: t(option.label),
+  }));
   const {
     stats,
     bars,
@@ -195,20 +204,12 @@ export default function DashboardOverview() {
         contentContainerStyle={[styles.content, { paddingTop: headerHeight + Spacing.lg }]}
         showsVerticalScrollIndicator={false}>
       <View style={styles.todayRow}>
-        <Pressable style={styles.periodSelector} onPress={() => setPeriodMenuOpen((open) => !open)}>
-          <Text style={styles.todayText}>{t(period === "today" ? "Today" : period === "week" ? "This Week" : period === "month" ? "This Month" : "This Year")}</Text>
-          <MaterialCommunityIcons name={periodMenuOpen ? "chevron-up" : "chevron-down"} size={20} color={colors.textPrimary} />
-        </Pressable>
-        {periodMenuOpen && (
-          <View style={styles.periodMenu}>
-            {(["today", "week", "month", "year"] as DashboardPeriod[]).map((option) => (
-              <Pressable key={option} style={[styles.periodOption, period === option && styles.periodOptionActive]} onPress={() => { setPeriod(option); setPeriodMenuOpen(false); }}>
-                <Text style={[styles.periodOptionText, period === option && styles.periodOptionTextActive]}>{t(option === "today" ? "Today" : option === "week" ? "This Week" : option === "month" ? "This Month" : "This Year")}</Text>
-                {period === option && <MaterialCommunityIcons name="check" size={18} color={colors.greenPrimary} />}
-              </Pressable>
-            ))}
-          </View>
-        )}
+        <PeriodDropdown
+          options={periodOptions}
+          value={period}
+          onChange={(value) => setPeriod(value as DashboardPeriod)}
+          accessibilityLabel={t("Dashboard period")}
+        />
       </View>
 
       <View style={styles.cardGrid}>
@@ -427,48 +428,10 @@ function createStyles(colors: typeof Colors_DashboardPage, tier: DeviceTier) {
     zIndex: 20,
     pointerEvents: "box-none",
   },
-  periodRow: {
-    marginTop: Spacing.sm,
-    alignItems: "center",
-  },
-  periodButton: {
-    minWidth: 238,
-    minHeight: 46,
-    paddingVertical: Spacing.sm,
-    paddingHorizontal: Spacing.md,
-    borderRadius: Radius.pill,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surfaceAlt,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: Spacing.sm,
-  },
-  periodText: {
-    color: colors.greenPrimary,
-    fontSize: FontSize.md,
-    fontWeight: FontWeight.semibold,
-  },
   todayRow: {
     marginTop: Spacing.sm,
     marginHorizontal: Spacing.lg,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.xs,
-    position: "relative",
-    zIndex: 5,
-  },
-  periodSelector: { flexDirection: "row", alignItems: "center", gap: Spacing.xs, paddingVertical: Spacing.xs },
-  periodMenu: { position: "absolute", top: 38, left: 0, minWidth: 150, padding: Spacing.xs, backgroundColor: colors.surface, borderRadius: Radius.md, borderWidth: 1, borderColor: colors.border, boxShadow: tierBoxShadow(tier, { y: 5, blur: 12, color: "#0F172A", opacity: 0.12 }) },
-  periodOption: { minHeight: 40, paddingHorizontal: Spacing.sm, borderRadius: Radius.sm, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  periodOptionActive: { backgroundColor: colors.surfaceAlt },
-  periodOptionText: { color: colors.textPrimary, fontSize: FontSize.sm },
-  periodOptionTextActive: { color: colors.greenPrimary, fontWeight: FontWeight.bold },
-  todayText: {
-    color: colors.textPrimary,
-    fontSize: FontSize.lg,
-    fontWeight: FontWeight.bold,
+    alignItems: "flex-start",
   },
   aiButton: {
     width: 44,
