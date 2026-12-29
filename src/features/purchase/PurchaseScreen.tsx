@@ -1,8 +1,10 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { memo, useMemo, useRef, useState } from "react";
+import dayjs from "dayjs";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -76,7 +78,38 @@ export default function PurchaseScreen() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isListening, setIsListening] = useState(false);
   const [headerHeight, setHeaderHeight] = useState(0);
+  const [monthLabel, setMonthLabel] = useState(() => nepalMonthForDate());
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    const scheduleRefresh = () => {
+      if (timer) clearTimeout(timer);
+      const now = dayjs();
+      const delay = Math.max(
+        1000,
+        now.add(1, "day").startOf("day").diff(now),
+      );
+      timer = setTimeout(() => {
+        setMonthLabel(nepalMonthForDate());
+        scheduleRefresh();
+      }, delay);
+    };
+
+    scheduleRefresh();
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        setMonthLabel(nepalMonthForDate());
+        scheduleRefresh();
+      }
+    });
+
+    return () => {
+      if (timer) clearTimeout(timer);
+      subscription.remove();
+    };
+  }, []);
 
   const { data: entries = [], isLoading } = usePurchaseEntries();
   const { data: summary } = usePurchaseSummary();
@@ -391,7 +424,7 @@ export default function PurchaseScreen() {
               accent
             />
             <Text style={styles.monthText}>
-              This Month ({nepalMonthForDate()}){" "}
+              This Month ({monthLabel}){" "}
               <MaterialCommunityIcons
                 name="calendar-month-outline"
                 size={18}

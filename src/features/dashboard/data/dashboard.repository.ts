@@ -46,8 +46,10 @@ type DashboardQueryRow = {
  * stores in UTC. The `month` period is a Nepali (BS) month and uses `bs_date`
  * instead.
  */
-function periodStart(period: Exclude<DashboardPeriod, "month">): Dayjs {
-  const now = dayjs();
+function periodStart(
+  period: Exclude<DashboardPeriod, "month">,
+  now: Dayjs,
+): Dayjs {
   if (period === "today") return now.startOf("day");
   if (period === "week") return now.subtract(6, "day").startOf("day");
   return now.startOf("year");
@@ -104,19 +106,21 @@ export async function fetchDashboardData(
 
   // The "This Month" period follows the Nepali (BS) calendar, using the
   // stored `bs_date` column. Other periods are local AD calendar boundaries
-  // converted to UTC to compare with `sold_at`/`created_at`.
-  const salesWhere =
-    period === "month" ?
-      "bs_date >= ? AND bs_date < ?"
-    : "sold_at >= ?";
-  const salesParams =
-    period === "month" ?
-      [currentBsRange.start, currentBsRange.endExclusive]
-    : [toSqliteTimestamp(periodStart(period))];
-  const udharoStart =
-    period === "month" ?
-      bsMonthStartSqliteTimestamp(currentBsMonth)
-    : toSqliteTimestamp(periodStart(period));
+  // converted to UTC to compare with `sold_at`/`created_at`. Reuse one
+  // captured boundary so midnight cannot split the sales and udharo filters.
+  let salesWhere: string;
+  let salesParams: string[];
+  let udharoStart: string;
+  if (period === "month") {
+    salesWhere = "bs_date >= ? AND bs_date < ?";
+    salesParams = [currentBsRange.start, currentBsRange.endExclusive];
+    udharoStart = bsMonthStartSqliteTimestamp(currentBsMonth);
+  } else {
+    const start = toSqliteTimestamp(periodStart(period, now));
+    salesWhere = "sold_at >= ?";
+    salesParams = [start];
+    udharoStart = start;
+  }
 
   // `sold_at` is stored in UTC, so the weekday bucket is converted to local
   // time. The month trend uses `bs_date`, which is already the local BS date.

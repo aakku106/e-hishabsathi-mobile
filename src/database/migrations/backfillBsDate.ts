@@ -29,18 +29,22 @@ async function backfillTable(
       continue;
     }
 
+    let bsDate: string;
     try {
-      const bsDate = toBsDate(row.source_date);
-      await db.runAsync(
-        `UPDATE ${table} SET bs_date = ? WHERE id = ? AND bs_date IS NULL`,
-        bsDate,
-        row.id,
-      );
+      bsDate = toBsDate(row.source_date);
     } catch (error) {
       // Keep the row and all other data intact if a historic date is outside
-      // the converter's supported BS range.
+      // the converter's supported BS range. Database write failures below
+      // must propagate so the migration does not commit with missing backfill.
       logger.warn(`Skipped bs_date backfill for ${table} row ${row.id}`, error);
+      continue;
     }
+
+    await db.runAsync(
+      `UPDATE ${table} SET bs_date = ? WHERE id = ? AND bs_date IS NULL`,
+      bsDate,
+      row.id,
+    );
   }
 }
 
