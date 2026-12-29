@@ -10,7 +10,7 @@ Every component lives in its own `PascalCase` folder matching the component name
 | --- | --- | --- |
 | Button | Implemented (`PrimaryButton`) | [Button/README.md](./Button/README.md) |
 | Input | Implemented (`LabeledInput`) | [Input/README.md](./Input/README.md) |
-| DatePicker | Implemented (`Dropdown`, not a date picker) | [DatePicker/README.md](./DatePicker/README.md) |
+| DatePicker | Implemented (`Dropdown` wrapping `@expo/ui` `Picker`, not a date picker) | [DatePicker/README.md](./DatePicker/README.md) |
 | Header | Implemented (`AppHeader` default, `PageHeader` legacy) | [Header/README.md](./Header/README.md) |
 | Glass | Implemented (`GlassSurface`) | [Glass/README.md](./Glass/README.md) |
 | ProductPicker | Implemented (`ProductPicker`) | [ProductPicker/README.md](./ProductPicker/README.md) |

@@ -64,7 +64,7 @@ The root layout wraps the app in global providers, hydrates stores once SQLite i
 </GestureHandlerRootView>
 ```
 
-`GestureHandlerRootView` is required by react-native-gesture-handler v3 (used by the AI bottom sheet).
+`GestureHandlerRootView` is required by react-native-gesture-handler v3 (used by the tab-swipe gesture).
 
 If the app needs a new global provider (see [../providers/](../providers/)), add it here — never inside an individual route.
 
