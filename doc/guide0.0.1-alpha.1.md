@@ -707,6 +707,43 @@ sequenceDiagram
 
 ---
 
+## Login OTP Flow
+
+The login screen requests a one-time code, verifies it through the local auth service, and applies the returned account profile to the shared session state. Applying the session updates the active owner and clears the React Query cache when the owner changes.
+
+```mermaid
+sequenceDiagram
+  User->>LoginScreen: Enter phone and request OTP
+  LoginScreen->>AuthService: Request OTP
+  AuthService-->>LoginScreen: Return challenge details
+  User->>LoginScreen: Submit OTP
+  LoginScreen->>AuthService: Verify OTP
+  AuthService-->>LoginScreen: Return account profile
+  LoginScreen->>Session: Sign in with profile
+  Session->>AuthStore: Apply account session and owner
+  Session->>QueryCache: Clear cache when owner changes
+```
+
+---
+
+## Guest Import Flow
+
+A signed-in account sees a first-login prompt that checks guest record counts. `GuestImportModal` hands the import request to the mutation, which checks collisions and transfers rows in one SQLite transaction, then invalidates queries after success.
+
+```mermaid
+sequenceDiagram
+  GuestImportPrompt->>GuestImportRepository: Check prompt status and guest counts
+  GuestImportRepository-->>GuestImportPrompt: Return status and counts
+  GuestImportModal->>ImportMutation: Request guest-data import
+  ImportMutation->>GuestImportRepository: Import records for account
+  GuestImportRepository->>SQLite: Check collisions and transfer rows in transaction
+  SQLite-->>GuestImportRepository: Commit or report failure
+  GuestImportRepository-->>GuestImportModal: Return import result
+  ImportMutation->>QueryCache: Invalidate queries after success
+```
+
+---
+
 # 5. Recommended Libraries
 
 | Library                      | Purpose                       |
