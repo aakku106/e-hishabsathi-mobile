@@ -38,18 +38,19 @@ export function getThemedColors<T extends PageColors>(colors: T, isDark: boolean
 }
 
 /**
- * Shared green accent for the default header title and floating AI button.
- * The dark variant is lighter so it stays legible on the dark surface.
+ * Shared brand green accent for the default header title and floating AI
+ * button, matching the login and sales palette. The dark variant is a lighter
+ * tint of the same hue so the glass button stays legible on dark surfaces.
  */
 export const Colors_Accent = {
-  light: "#059669",
-  dark: "#34D399",
+  light: "#2F7D68",
+  dark: "#4FA88F",
 } as const;
 
 /** Icon/text color that stays readable on top of `Colors_Accent`. */
 export const Colors_AccentForeground = {
   light: "#FFFFFF",
-  dark: "#052E1B",
+  dark: "#FFFFFF",
 } as const;
 
 export function getAccentColor(isDark: boolean): string {
@@ -109,15 +110,15 @@ export const Colors_DashboardPage: PageColors & {
   heroBottom: string;
 } = {
   ...basePage,
-  background: "#F6F7FB",
-  surfaceAlt: "#EEF0F6",
-  primary: "#6366F1",
-  primaryDeep: "#4338CA",
-  primarySoft: "#E0E7FF",
-  greenPrimary: "#059669",
+  background: "#F4F8F5",
+  surfaceAlt: "#EAF4EF",
+  primary: "#2F7D68",
+  primaryDeep: "#215A4A",
+  primarySoft: "#DCEFE7",
+  greenPrimary: "#2F7D68",
   redPrimary: "#DC2626",
-  heroTop: "#0F172A",
-  heroBottom: "#1E293B",
+  heroTop: "#215A4A",
+  heroBottom: "#3D806C",
 };
 
 export const Colors_SettingsPage: PageColors = {
