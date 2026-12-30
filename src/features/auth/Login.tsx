@@ -4,6 +4,7 @@ import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Linking,
   Platform,
@@ -39,6 +40,7 @@ import { otpSchema, phoneSchema } from "./validation";
 const colors = Colors_LoginPage;
 const ACCOUNT_LOGIN_AVAILABLE = ENV.isDev;
 const REGISTRATION_URL = "https://sathi.adarashagaihre.com.np";
+const brandLogo = require("@/assets/images/e-hishab-sathi-logo.png");
 
 type ActiveAction = "guest" | "request" | "verify" | null;
 type LoginStep = "phone" | "otp";
@@ -224,10 +226,12 @@ export default function LoginScreen() {
             style={styles.hero}
           >
             <View style={styles.logoBadge}>
-              <MaterialCommunityIcons
-                name="book-account-outline"
-                size={40}
-                color="#FFFFFF"
+              <Image
+                accessibilityIgnoresInvertColors
+                accessible={false}
+                resizeMode="contain"
+                source={brandLogo}
+                style={styles.logoImage}
               />
             </View>
             <Text style={styles.appName}>{APP.name}</Text>
@@ -507,10 +511,14 @@ const styles = StyleSheet.create({
     width: 92,
     height: 92,
     borderRadius: 46,
-    backgroundColor: "rgba(255,255,255,0.9)",
+    backgroundColor: "#FFFFFF",
     alignItems: "center",
     justifyContent: "center",
     marginBottom: Spacing.xl,
+  },
+  logoImage: {
+    width: 68,
+    height: 60,
   },
   appName: {
     color: "#FFFFFF",
