@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   ScrollView,
   StyleSheet,
@@ -37,6 +38,7 @@ import { otpSchema, phoneSchema } from "./validation";
 
 const colors = Colors_LoginPage;
 const ACCOUNT_LOGIN_AVAILABLE = ENV.isDev;
+const REGISTRATION_URL = "https://sathi.adarashagaihre.com.np";
 
 type ActiveAction = "guest" | "request" | "verify" | null;
 type LoginStep = "phone" | "otp";
@@ -71,6 +73,7 @@ export default function LoginScreen() {
   const [resendAt, setResendAt] = useState(0);
   const [clockNow, setClockNow] = useState(() => Date.now());
   const [error, setError] = useState<string | null>(null);
+  const [registerError, setRegisterError] = useState<string | null>(null);
   const [activeAction, setActiveAction] = useState<ActiveAction>(null);
   const isBusy = activeAction !== null;
   const resendSeconds =
@@ -83,6 +86,21 @@ export default function LoginScreen() {
     const timer = setInterval(() => setClockNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [resendAt, step]);
+
+  const handleRegister = async () => {
+    if (isBusy) return;
+    hapticSelection();
+    setRegisterError(null);
+    try {
+      await Linking.openURL(REGISTRATION_URL);
+    } catch (cause) {
+      logger.error("Failed to open the registration page", cause);
+      hapticError();
+      setRegisterError(
+        "Could not open the registration page. Please try again.",
+      );
+    }
+  };
 
   const handleGuest = async () => {
     if (isBusy) return;
@@ -222,48 +240,8 @@ export default function LoginScreen() {
             <View style={styles.header}>
               <Text style={styles.title}>Welcome</Text>
               <Text style={styles.subtitle}>
-                Continue as guest or sign in with your phone
+                Sign in with your phone or continue as guest
               </Text>
-            </View>
-
-            <TouchableOpacity
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityLabel="Continue as guest"
-              disabled={isBusy}
-              onPress={handleGuest}
-              style={[styles.guestButton, isBusy && styles.submitDisabled]}>
-              <LinearGradient
-                colors={[colors.primary, colors.primaryDeep]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={styles.guestGradient}>
-                {activeAction === "guest" ?
-                  <ActivityIndicator color={colors.onPrimary} />
-                : <>
-                    <MaterialCommunityIcons
-                      name="account-outline"
-                      size={21}
-                      color={colors.onPrimary}
-                    />
-                    <Text style={styles.guestText}>Continue as guest</Text>
-                    <MaterialCommunityIcons
-                      name="arrow-right"
-                      size={20}
-                      color={colors.onPrimary}
-                    />
-                  </>
-                }
-              </LinearGradient>
-            </TouchableOpacity>
-            <Text style={styles.guestHint}>
-              Try the app without an account.
-            </Text>
-
-            <View style={styles.orRow}>
-              <View style={styles.orLine} />
-              <Text style={styles.orText}>OR</Text>
-              <View style={styles.orLine} />
             </View>
 
             {ACCOUNT_LOGIN_AVAILABLE ?
@@ -416,6 +394,54 @@ export default function LoginScreen() {
                 </View>
               </View>
             }
+
+            <View style={styles.orRow}>
+              <View style={styles.orLine} />
+              <Text style={styles.orText}>OR</Text>
+              <View style={styles.orLine} />
+            </View>
+
+            <TouchableOpacity
+              activeOpacity={0.8}
+              accessibilityRole="link"
+              accessibilityLabel="New here? Create your account"
+              disabled={isBusy}
+              onPress={handleRegister}>
+              <Text style={styles.registerRow}>
+                <Text style={styles.registerMuted}>New here? </Text>
+                <Text style={styles.registerAction}>Create your account</Text>
+              </Text>
+            </TouchableOpacity>
+            {!!registerError && (
+              <Text accessibilityRole="alert" style={styles.registerError}>
+                {registerError}
+              </Text>
+            )}
+
+            <View style={styles.guestDivider} />
+
+            <TouchableOpacity
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel="Continue as guest"
+              disabled={isBusy}
+              onPress={handleGuest}
+              style={[styles.guestButton, isBusy && styles.submitDisabled]}>
+              {activeAction === "guest" ?
+                <ActivityIndicator color={colors.primary} />
+              : <>
+                  <MaterialCommunityIcons
+                    name="account-outline"
+                    size={20}
+                    color={colors.primary}
+                  />
+                  <Text style={styles.guestText}>Continue as guest</Text>
+                </>
+              }
+            </TouchableOpacity>
+            <Text style={styles.guestHint}>
+              Try the app without an account.
+            </Text>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -529,39 +555,8 @@ const styles = StyleSheet.create({
     fontWeight: FontWeight.regular,
     lineHeight: 20,
   },
-  guestButton: {
-    boxShadow: boxShadow({
-      y: 8,
-      blur: 16,
-      color: colors.primaryDeep,
-      opacity: 0.3,
-    }),
-  },
-  guestGradient: {
-    minHeight: 64,
-    borderRadius: Radius.lg,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: Spacing.sm,
-    paddingHorizontal: Spacing.lg,
-  },
-  guestText: {
-    color: colors.onPrimary,
-    fontSize: FontSize.xl,
-    fontWeight: FontWeight.bold,
-  },
-  guestHint: {
-    marginTop: Spacing.sm,
-    textAlign: "center",
-    color: colors.textMuted,
-    fontSize: FontSize.sm,
-  },
-  submitDisabled: {
-    opacity: 0.6,
-  },
   orRow: {
-    marginVertical: Spacing["2xl"],
+    marginTop: Spacing["2xl"],
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -709,5 +704,59 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     fontSize: FontSize.md,
     fontWeight: FontWeight.medium,
+  },
+  registerRow: {
+    marginTop: Spacing.lg,
+    textAlign: "center",
+    fontSize: FontSize.md,
+    lineHeight: 20,
+    color: colors.textMuted,
+  },
+  registerMuted: {
+    color: colors.textMuted,
+    fontSize: FontSize.md,
+    fontWeight: FontWeight.regular,
+  },
+  registerAction: {
+    color: colors.primary,
+    fontSize: FontSize.md,
+    fontWeight: FontWeight.bold,
+  },
+  registerError: {
+    marginTop: Spacing.sm,
+    textAlign: "center",
+    color: colors.danger,
+    fontSize: FontSize.sm,
+    fontWeight: FontWeight.medium,
+  },
+  guestDivider: {
+    height: BorderWidth.thin,
+    backgroundColor: colors.border,
+    marginVertical: Spacing.xl,
+  },
+  guestButton: {
+    minHeight: 56,
+    borderRadius: Radius.lg,
+    borderWidth: BorderWidth.thin,
+    borderColor: colors.primarySoft,
+    backgroundColor: colors.surfaceAlt,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: Spacing.sm,
+  },
+  guestText: {
+    color: colors.primary,
+    fontSize: FontSize.lg,
+    fontWeight: FontWeight.semibold,
+  },
+  guestHint: {
+    marginTop: Spacing.sm,
+    textAlign: "center",
+    color: colors.textMuted,
+    fontSize: FontSize.sm,
+  },
+  submitDisabled: {
+    opacity: 0.6,
   },
 });
