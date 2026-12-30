@@ -252,13 +252,8 @@ export const MIGRATIONS: { version: number; name: string; sql: string }[] = [
       DROP INDEX IF EXISTS idx_sales_entries_client_uuid;
       DROP INDEX IF EXISTS idx_purchase_entries_client_uuid;
       DROP INDEX IF EXISTS idx_udaaro_customers_name;
-      DROP INDEX IF EXISTS idx_udaaro_ledger_customer;
       DROP INDEX IF EXISTS idx_udaaro_ledger_date;
-      DROP INDEX IF EXISTS idx_sales_entries_product;
-      DROP INDEX IF EXISTS idx_purchase_entries_product;
       DROP INDEX IF EXISTS idx_sales_entries_batch;
-      DROP INDEX IF EXISTS idx_udharo_entries_customer;
-      DROP INDEX IF EXISTS idx_udaaro_ledger_entry;
       DROP INDEX IF EXISTS idx_sales_entries_bs_date;
       DROP INDEX IF EXISTS idx_purchase_entries_bs_date;
       DROP INDEX IF EXISTS idx_udaaro_ledger_bs_date;

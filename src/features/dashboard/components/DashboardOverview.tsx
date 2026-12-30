@@ -554,7 +554,7 @@ function createStyles(colors: typeof Colors_DashboardPage, tier: DeviceTier) {
     fontWeight: FontWeight.bold,
   },
   changeTextUp: {
-    color: colors.greenPrimary,
+    color: colors.primaryText,
   },
   changeTextDown: {
     color: colors.redPrimary,

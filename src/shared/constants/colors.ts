@@ -5,6 +5,10 @@ type PageColors = {
   primary: string;
   primaryDeep: string;
   primarySoft: string;
+  /** Accent for text on page surfaces; lightened for dark surfaces when set. */
+  primaryText: string;
+  /** Optional dark-surface override for `primaryText`. */
+  primaryTextDark?: string;
   onPrimary: string;
   textPrimary: string;
   textSecondary: string;
@@ -31,6 +35,7 @@ export function getThemedColors<T extends PageColors>(colors: T, isDark: boolean
     textMuted: "#A3A3A3",
     border: "#333333",
     inputBG: "#111111",
+    primaryText: colors.primaryTextDark ?? colors.primaryText,
     primarySoft: "#1A1A1A",
     dangerSoft: "#2A1315",
     dangerBorder: "#7F1D1D",
@@ -83,6 +88,8 @@ export const Colors_SalesPage: PageColors = {
   primary: "#2F7D68",
   primaryDeep: "#215A4A",
   primarySoft: "#DCEFE7",
+  primaryText: "#2F7D68",
+  primaryTextDark: "#4FA88F",
 };
 
 export const Colors_PurchasesPage: PageColors = {
@@ -92,6 +99,7 @@ export const Colors_PurchasesPage: PageColors = {
   primary: "#FF5A00",
   primaryDeep: "#FF4D00",
   primarySoft: "#FFE0CC",
+  primaryText: "#FF5A00",
 };
 
 export const Colors_UdharoPage: PageColors = {
@@ -101,6 +109,7 @@ export const Colors_UdharoPage: PageColors = {
   primary: "#F43F5E",
   primaryDeep: "#BE123C",
   primarySoft: "#FECDD3",
+  primaryText: "#F43F5E",
 };
 
 export const Colors_DashboardPage: PageColors & {
@@ -115,6 +124,8 @@ export const Colors_DashboardPage: PageColors & {
   primary: "#2F7D68",
   primaryDeep: "#215A4A",
   primarySoft: "#DCEFE7",
+  primaryText: "#2F7D68",
+  primaryTextDark: "#4FA88F",
   greenPrimary: "#2F7D68",
   redPrimary: "#DC2626",
   heroTop: "#215A4A",
@@ -128,6 +139,7 @@ export const Colors_SettingsPage: PageColors = {
   primary: "#3B82F6",
   primaryDeep: "#1D4ED8",
   primarySoft: "#DBEAFE",
+  primaryText: "#3B82F6",
 };
 
 export const Colors_AiPage: PageColors = {
@@ -137,6 +149,7 @@ export const Colors_AiPage: PageColors = {
   primary: "#A855F7",
   primaryDeep: "#7E22CE",
   primarySoft: "#EDE9FE",
+  primaryText: "#A855F7",
 };
 
 export const Colors_InventoryPage: PageColors = {
@@ -146,6 +159,7 @@ export const Colors_InventoryPage: PageColors = {
   primary: "#0EA5E9",
   primaryDeep: "#0369A1",
   primarySoft: "#BAE6FD",
+  primaryText: "#0EA5E9",
 };
 
 export const Colors_TaxPage: PageColors = {
@@ -155,6 +169,7 @@ export const Colors_TaxPage: PageColors = {
   primary: "#6366F1",
   primaryDeep: "#4338CA",
   primarySoft: "#E0E7FF",
+  primaryText: "#6366F1",
 };
 
 export const Colors_NavBar = {

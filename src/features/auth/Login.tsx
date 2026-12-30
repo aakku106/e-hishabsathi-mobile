@@ -274,12 +274,6 @@ export default function LoginScreen() {
                     onSubmitEditing={handleRequestOtp}
                   />
 
-                  {!!error && (
-                    <Text accessibilityRole="alert" style={styles.errorText}>
-                      {error}
-                    </Text>
-                  )}
-
                   <TouchableOpacity
                     activeOpacity={0.85}
                     accessibilityRole="button"
@@ -331,12 +325,6 @@ export default function LoginScreen() {
                     }}
                     onSubmitEditing={handleVerifyOtp}
                   />
-
-                  {!!error && (
-                    <Text accessibilityRole="alert" style={styles.errorText}>
-                      {error}
-                    </Text>
-                  )}
 
                   <TouchableOpacity
                     activeOpacity={0.85}
@@ -398,6 +386,12 @@ export default function LoginScreen() {
                 </View>
               </View>
             }
+
+            {!!error && (
+              <Text accessibilityRole="alert" style={styles.errorText}>
+                {error}
+              </Text>
+            )}
 
             <View style={styles.orRow}>
               <View style={styles.orLine} />

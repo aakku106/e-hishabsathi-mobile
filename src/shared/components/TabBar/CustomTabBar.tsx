@@ -15,7 +15,11 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { Colors_NavBar } from "@/shared/constants/colors";
-import { getNavTabByRoute, NAV_TABS } from "@/shared/constants/navigationTabs";
+import {
+  getNavTabByRoute,
+  NAV_TABS,
+  type NavigationIcon,
+} from "@/shared/constants/navigationTabs";
 import { useTheme } from "@/providers/ThemeProvider";
 import { GlassSurface } from "@/shared/components/Glass/GlassSurface";
 import { BorderWidth, Radius } from "@/shared/constants/radius";
@@ -107,8 +111,11 @@ export const CustomTabBar = ({ state, descriptors, emitter, navigateToTab }: any
     const tab = getNavTabByRoute(route.name);
     const activeColor = tab?.accent ?? NAV_TABS.dashBoard.accent;
 
-    const iconName: keyof typeof MaterialCommunityIcons.glyphMap =
-      (isFocused ? tab?.activeIcon : tab?.icon) ?? "circle-outline";
+    const icon: NavigationIcon =
+      (isFocused ? tab?.activeIcon : tab?.icon) ?? {
+        material: "circle-outline",
+        ios: "circle",
+      };
 
     const onPress = () => {
       const event = emitter.emit({
@@ -131,7 +138,7 @@ export const CustomTabBar = ({ state, descriptors, emitter, navigateToTab }: any
         style={styles.tabItem}>
         <View style={styles.iconContainer}>
           <MaterialCommunityIcons
-            name={iconName}
+            name={icon.material}
             size={22}
             color={isFocused ? activeColor : Colors_NavBar.inactive}
           />

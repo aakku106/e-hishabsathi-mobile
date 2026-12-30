@@ -370,6 +370,137 @@ test("delete all data also clears the saved guest session so restart returns to 
   });
 });
 
+test("legacy guest migration keeps the legacy flag when saving auth.session fails", async () => {
+  await freshDatabase();
+  await settings.setSetting(settings.SETTING_KEYS.legacyAuthGuest, "true");
+  const originalRun = activeAdapter.runAsync;
+  activeAdapter.runAsync = async (sql, ...params) => {
+    if (
+      sql.startsWith("INSERT INTO app_settings") &&
+      params[0] === settings.SETTING_KEYS.authSession
+    ) {
+      throw new Error("forced session write failure");
+    }
+    return originalRun(sql, ...params);
+  };
+
+  try {
+    await session.hydrateAuthSession();
+  } finally {
+    activeAdapter.runAsync = originalRun;
+  }
+
+  expect(useAuthStore.getState()).toMatchObject({
+    ownerId: "guest",
+    isGuest: true,
+    profile: null,
+    isAuthenticated: true,
+    isHydrated: true,
+  });
+  expect(await settings.getSetting(settings.SETTING_KEYS.authSession)).toBeNull();
+  expect(
+    await settings.getSetting(settings.SETTING_KEYS.legacyAuthGuest),
+  ).toBe("true");
+});
+
+test("hydrateAuthSession does not replace a sign-in that finishes while the stored session loads", async () => {
+  await freshDatabase();
+  await settings.setSetting(
+    settings.SETTING_KEYS.authSession,
+    JSON.stringify({ type: "account", profile: PROFILE_A }),
+  );
+  resetAuthState();
+
+  const originalGetFirst = activeAdapter.getFirstAsync;
+  let releaseRead;
+  let markReadStarted;
+  const readStarted = new Promise((resolve) => {
+    markReadStarted = resolve;
+  });
+  const readGate = new Promise((resolve) => {
+    releaseRead = resolve;
+  });
+  let intercepted = false;
+
+  activeAdapter.getFirstAsync = async (sql, ...params) => {
+    const row = await originalGetFirst(sql, ...params);
+    if (
+      !intercepted &&
+      sql.includes("FROM app_settings") &&
+      params[0] === settings.SETTING_KEYS.authSession
+    ) {
+      intercepted = true;
+      markReadStarted();
+      await readGate;
+    }
+    return row;
+  };
+
+  try {
+    const hydration = session.hydrateAuthSession();
+    await readStarted;
+    await session.signInAsGuest();
+    releaseRead();
+    await hydration;
+  } finally {
+    activeAdapter.getFirstAsync = originalGetFirst;
+  }
+
+  expect(useAuthStore.getState()).toMatchObject({
+    ownerId: "guest",
+    isGuest: true,
+    profile: null,
+    isAuthenticated: true,
+    isHydrated: true,
+  });
+  expect(ownership.getActiveOwnerId()).toBe("guest");
+  expect(await settings.getSetting(settings.SETTING_KEYS.authSession)).toBe(
+    '{"type":"guest"}',
+  );
+});
+
+test("delete all data rolls back when the saved session cannot be removed", async () => {
+  await freshDatabase();
+  await session.signInWithAccount(PROFILE_A);
+  await activeAdapter.runAsync(
+    "INSERT INTO products (owner_id, name) VALUES (?, ?)",
+    PROFILE_A.accountId,
+    "Account A product",
+  );
+  queryClient.setQueryData(["probe"], "account-a-data");
+
+  const originalRun = activeAdapter.runAsync;
+  activeAdapter.runAsync = async (sql, ...params) => {
+    if (
+      sql.startsWith("DELETE FROM app_settings") &&
+      params[0] === settings.SETTING_KEYS.authSession
+    ) {
+      throw new Error("forced session delete failure");
+    }
+    return originalRun(sql, ...params);
+  };
+
+  try {
+    await expect(deleteAllDataAndSignOut()).rejects.toThrow(
+      "forced session delete failure",
+    );
+  } finally {
+    activeAdapter.runAsync = originalRun;
+  }
+
+  expect(await countProducts(PROFILE_A.accountId)).toBe(1);
+  expect(await settings.getSetting(settings.SETTING_KEYS.authSession)).toBe(
+    JSON.stringify({ type: "account", profile: PROFILE_A }),
+  );
+  expect(useAuthStore.getState()).toMatchObject({
+    ownerId: PROFILE_A.accountId,
+    profile: PROFILE_A,
+    isAuthenticated: true,
+  });
+  expect(ownership.getActiveOwnerId()).toBe(PROFILE_A.accountId);
+  expect(queryClient.getQueryData(["probe"])).toBe("account-a-data");
+});
+
 test("delete all data clears an account session while keeping other owners and preferences", async () => {
   await freshDatabase();
   await session.signInWithAccount(PROFILE_A);

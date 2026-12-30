@@ -1374,7 +1374,7 @@ function createStyles(colors: typeof Colors_SalesPage, tier: DeviceTier) {
   },
 
   resetText: {
-    color: colors.primary,
+    color: colors.primaryText,
     fontSize: FontSize.md,
     fontWeight: FontWeight.bold,
   },

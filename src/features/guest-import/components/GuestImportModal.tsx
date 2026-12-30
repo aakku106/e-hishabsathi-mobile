@@ -166,7 +166,7 @@ export function GuestImportModal({
                 style={styles.loader}
               />
             : countsQuery.isError ?
-              <Text accessibilityRole="alert" style={styles.errorText}>
+              <Text accessibilityRole="alert" selectable style={styles.errorText}>
                 {copy.countsError}
               </Text>
             : counts ?
@@ -202,7 +202,7 @@ export function GuestImportModal({
             <Text style={styles.explanation}>{copy.explanation}</Text>
 
             {!!error && (
-              <Text accessibilityRole="alert" style={styles.errorText}>
+              <Text accessibilityRole="alert" selectable style={styles.errorText}>
                 {error}
               </Text>
             )}
@@ -259,7 +259,7 @@ function CountRow({ label, value, styles }: CountRowProps) {
   return (
     <View style={styles.countRow}>
       <Text style={styles.countLabel}>{label}</Text>
-      <Text style={styles.countValue}>{value}</Text>
+      <Text selectable style={styles.countValue}>{value}</Text>
     </View>
   );
 }

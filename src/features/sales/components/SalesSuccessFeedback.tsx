@@ -101,6 +101,7 @@ export function SalesSuccessFeedback({
             easing: EASE_OUT,
             reduceMotion: ReduceMotion.Never,
           }),
+          ReduceMotion.Never,
         ),
       ),
     );

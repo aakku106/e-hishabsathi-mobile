@@ -656,7 +656,7 @@ export default function SettingsScreen() {
           <Text style={styles.sectionTitle}>{copy.pages}</Text>
           <View style={styles.card}>
             <SettingsLink
-              icon={NAV_TABS.sales.icon}
+              icon={NAV_TABS.sales.icon.material}
               label={copy.sales}
               colors={colors}
               styles={styles}
@@ -666,7 +666,7 @@ export default function SettingsScreen() {
             <View style={styles.rowDivider} />
 
             <SettingsLink
-              icon={NAV_TABS.buy.icon}
+              icon={NAV_TABS.buy.icon.material}
               label={copy.buy}
               colors={colors}
               styles={styles}
@@ -676,7 +676,7 @@ export default function SettingsScreen() {
             <View style={styles.rowDivider} />
 
             <SettingsLink
-              icon={NAV_TABS.udharo.icon}
+              icon={NAV_TABS.udharo.icon.material}
               label={copy.udharo}
               colors={colors}
               styles={styles}
@@ -686,7 +686,7 @@ export default function SettingsScreen() {
             <View style={styles.rowDivider} />
 
             <SettingsLink
-              icon={NAV_TABS.dashBoard.icon}
+              icon={NAV_TABS.dashBoard.icon.material}
               label={copy.dashboard}
               colors={colors}
               styles={styles}

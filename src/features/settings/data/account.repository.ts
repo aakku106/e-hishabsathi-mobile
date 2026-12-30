@@ -1,3 +1,4 @@
+import { SETTING_KEYS } from "@/database/helpers/settings";
 import { getDatabase } from "@/database/sqlite";
 import { getActiveOwnerId } from "@/database/ownership";
 
@@ -22,5 +23,9 @@ export async function deleteAllAccountData(): Promise<void> {
     for (const table of ACCOUNT_DATA_TABLES) {
       await db.runAsync(`DELETE FROM ${table} WHERE owner_id = ?`, ownerId);
     }
+    await db.runAsync(
+      "DELETE FROM app_settings WHERE key = ?",
+      SETTING_KEYS.authSession,
+    );
   });
 }

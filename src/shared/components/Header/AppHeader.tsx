@@ -1,10 +1,18 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { SymbolView } from "expo-symbols";
 import { useMemo } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import {
+  Platform,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useTheme } from "@/providers/ThemeProvider";
 import { GlassSurface } from "@/shared/components/Glass/GlassSurface";
+import type { NavigationIcon } from "@/shared/constants/navigationTabs";
 import { BorderWidth, Radius } from "@/shared/constants/radius";
 import { withAlpha } from "@/shared/constants/shadows";
 import { Spacing } from "@/shared/constants/spacing";
@@ -19,8 +27,8 @@ type AppHeaderColors = {
 
 type AppHeaderProps = {
   title: string;
-  /** Optional glyph rendered before the title, tinted with the page accent. */
-  icon?: keyof typeof MaterialCommunityIcons.glyphMap;
+  /** Optional platform glyph rendered before the title, tinted with the page accent. */
+  icon?: NavigationIcon;
   colors: AppHeaderColors;
   /** Page accent for the title and notification dot. Defaults to `colors.primary`. */
   accentColor?: string;
@@ -121,13 +129,21 @@ export function AppHeader({
             },
           ]}>
           <View style={styles.titleContent}>
-            {!!icon && (
-              <MaterialCommunityIcons
-                name={icon}
-                size={18}
-                color={accent}
-              />
-            )}
+            {!!icon &&
+              (Platform.OS === "ios" ? (
+                <SymbolView
+                  name={icon.ios}
+                  size={18}
+                  tintColor={accent}
+                  weight="semibold"
+                />
+              ) : (
+                <MaterialCommunityIcons
+                  name={icon.material}
+                  size={18}
+                  color={accent}
+                />
+              ))}
             <Text style={[styles.title, { color: accent }]} numberOfLines={1}>
               {title}
             </Text>

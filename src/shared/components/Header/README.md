@@ -16,7 +16,7 @@ The floating AI button is separate: it always uses the shared `getAccentColor(is
 | Prop | Type | Required | Default |
 | --- | --- | --- | --- |
 | `title` | `string` | yes | — |
-| `icon` | `MaterialCommunityIcons` glyph name | no | — |
+| `icon` | `{ material, ios }` platform icon metadata | no | — |
 | `colors` | `{ surface, surfaceAlt, textPrimary, primary }` | yes | — |
 | `accentColor` | `string` | no | `colors.primary` |
 | `onBack` | `() => void` | no | — |
@@ -83,12 +83,12 @@ Dashboard passes its brand-green accent explicitly:
 />
 ```
 
-Pass `icon` to render a navigation glyph before the title, tinted with the same accent:
+Pass `icon` to render a navigation glyph before the title, tinted with the same accent. iOS renders the SF Symbol with `expo-symbols` `SymbolView`; Android and web use the Material glyph:
 
 ```tsx
 <AppHeader
   title="Sales"
-  icon="rhombus-outline"
+  icon={{ material: "rhombus-outline", ios: "diamond" }}
   colors={colors}
   accentColor={accent}
   onBack={handleBack}

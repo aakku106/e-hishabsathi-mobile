@@ -479,6 +479,15 @@ test("migration v8 -> v9 preserves every row and adds owner-scoped constraints",
     ]) {
       expect(indexes).toContain(index);
     }
+    for (const index of [
+      "idx_udaaro_ledger_customer",
+      "idx_sales_entries_product",
+      "idx_purchase_entries_product",
+      "idx_udharo_entries_customer",
+      "idx_udaaro_ledger_entry",
+    ]) {
+      expect(indexes).toContain(index);
+    }
     expect(indexes).not.toContain("idx_sales_entries_client_uuid");
     expect(indexes).not.toContain("idx_purchase_entries_client_uuid");
 
