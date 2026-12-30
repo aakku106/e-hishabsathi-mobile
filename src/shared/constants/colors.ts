@@ -77,11 +77,11 @@ const basePage = {
 
 export const Colors_SalesPage: PageColors = {
   ...basePage,
-  background: "#F4FAF7",
-  surfaceAlt: "#E9F7F0",
-  primary: "#10B981",
-  primaryDeep: "#047857",
-  primarySoft: "#D1FAE5",
+  background: "#F4F8F5",
+  surfaceAlt: "#EAF4EF",
+  primary: "#2F7D68",
+  primaryDeep: "#215A4A",
+  primarySoft: "#DCEFE7",
 };
 
 export const Colors_PurchasesPage: PageColors = {
