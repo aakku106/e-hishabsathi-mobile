@@ -15,6 +15,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { Colors_NavBar } from "@/shared/constants/colors";
+import { getNavTabByRoute, NAV_TABS } from "@/shared/constants/navigationTabs";
 import { useTheme } from "@/providers/ThemeProvider";
 import { GlassSurface } from "@/shared/components/Glass/GlassSurface";
 import { BorderWidth, Radius } from "@/shared/constants/radius";
@@ -30,53 +31,12 @@ type TabRoute = {
   name: string;
 };
 
-// Mapping route names to the keys used in Colors_NavBar.selected
-const ROUTE_COLOR_MAP: Record<string, keyof typeof Colors_NavBar.selected> = {
-  "01-sales": "sales",
-  "02-purchases": "buy",
-  "03-udharo": "udharo",
-  "04-dashboard": "dashBoard",
-  "05-settings": "settings",
-};
-
-// Translucent tints so the active pill works on top of the glass surface.
-const ROUTE_SOFT_MAP: Record<string, string> = {
-  "01-sales": "rgba(16, 185, 129, 0.16)",
-  "02-purchases": "rgba(255, 90, 0, 0.14)",
-  "03-udharo": "rgba(244, 63, 94, 0.14)",
-  "04-dashboard": "rgba(99, 102, 241, 0.16)",
-  "05-settings": "rgba(59, 130, 246, 0.16)",
-};
-
-const DEFAULT_SOFT_COLOR = "rgba(99, 102, 241, 0.16)";
+const DEFAULT_SOFT_COLOR = NAV_TABS.dashBoard.softColor;
 const DARK_SOFT_COLOR = "rgba(255, 255, 255, 0.1)";
 
 // A soft spring: the pill settles without a distracting bounce.
 const PILL_SPRING = { damping: 25, stiffness: 200, mass: 1 } as const;
 const PILL_COLOR_DURATION = 180;
-
-// Icons per tab route
-const ROUTE_ICON_MAP: Record<
-  string,
-  keyof typeof MaterialCommunityIcons.glyphMap
-> = {
-  "01-sales": "rhombus-outline",
-  "02-purchases": "circle-outline",
-  "03-udharo": "triangle-outline",
-  "04-dashboard": "view-dashboard-outline",
-  "05-settings": "cog-outline",
-};
-
-const ROUTE_ICON_ACTIVE_MAP: Record<
-  string,
-  keyof typeof MaterialCommunityIcons.glyphMap
-> = {
-  "01-sales": "rhombus",
-  "02-purchases": "circle",
-  "03-udharo": "triangle",
-  "04-dashboard": "view-dashboard",
-  "05-settings": "cog",
-};
 
 export const CustomTabBar = ({ state, descriptors, emitter, navigateToTab }: any) => {
   const { t } = useCopy();
@@ -88,9 +48,10 @@ export const CustomTabBar = ({ state, descriptors, emitter, navigateToTab }: any
   const activeIndex = state.index;
   const activeRouteName = state.routes[activeIndex]?.name;
 
+  const activeTab = getNavTabByRoute(activeRouteName);
   const activePillColor = isDark
     ? DARK_SOFT_COLOR
-    : (ROUTE_SOFT_MAP[activeRouteName] ?? DEFAULT_SOFT_COLOR);
+    : (activeTab?.softColor ?? DEFAULT_SOFT_COLOR);
 
   // Every tab is `flex: 1`, so the row width divided by the route count is
   // both the pill width and the distance it travels per tab.
@@ -143,12 +104,11 @@ export const CustomTabBar = ({ state, descriptors, emitter, navigateToTab }: any
       : route.name,
     );
 
-    const colorKey = ROUTE_COLOR_MAP[route.name];
-    const activeColor = colorKey ? Colors_NavBar.selected[colorKey] : "#4F46E5";
+    const tab = getNavTabByRoute(route.name);
+    const activeColor = tab?.accent ?? NAV_TABS.dashBoard.accent;
 
     const iconName: keyof typeof MaterialCommunityIcons.glyphMap =
-      (isFocused ? ROUTE_ICON_ACTIVE_MAP[route.name] : ROUTE_ICON_MAP[route.name]) ??
-      "circle-outline";
+      (isFocused ? tab?.activeIcon : tab?.icon) ?? "circle-outline";
 
     const onPress = () => {
       const event = emitter.emit({

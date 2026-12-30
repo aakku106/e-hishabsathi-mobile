@@ -15,7 +15,7 @@ Two pieces make up the bottom tab navigation:
 - On iOS 26+ it uses `GlassView` from `expo-glass-effect` for the native Liquid Glass material.
 - On other platforms it uses `BlurView` from `expo-blur` (web gets CSS `backdrop-filter`; Android falls back to a semi-transparent surface when no blur target is provided).
 - Uses shared design tokens for spacing, radius, typography, shadows, and colors.
-- Maps route names like `01-sales` and `04-dashboard` to nav color tokens and icon names.
+- Reads the shared `NAV_TABS` config to map route names like `01-sales` and `04-dashboard` to accent colors, soft tints, and icon names. Settings → Pages and the per-page settings screens read the same config.
 - Translates tab labels through `useCopy()` and switches soft/active colors with `useTheme()`.
 - Draws one shared selection pill that springs between tabs instead of a per-tab background, and cross-fades to the destination tab's tint.
 - Fires a selection haptic before switching to a different tab.
@@ -81,8 +81,8 @@ export default function TabsLayout() {
 - `screenLayout` is supported by the vendored bottom-tabs navigator; it wraps each screen inside its scene, so the tab bar itself is not part of the swipe area.
 - Tab scenes use `animation: "none"`, so a tab change swaps the page instantly and the only motion is the selection pill sliding. Don't re-enable `shift`/`fade`: those animate the whole scene, which fades the translucent `AppHeader` and makes it look transparent mid-switch.
 - The selection pill is a single absolute `Animated.View` inside the `tabsRow` wrapper. It is measured once with `onLayout` (tabs are `flex: 1`, so `itemWidth = rowWidth / routeCount`), placed without animation on first layout, then moved with `withSpring` and re-tinted with `withTiming`. `pointerEvents: "none"` lives in the pill's style for react-native-web.
-- Keep route names in sync with `ROUTE_COLOR_MAP`, `ROUTE_SOFT_MAP`, `ROUTE_ICON_MAP`, and `ROUTE_ICON_ACTIVE_MAP` inside `CustomTabBar.tsx`.
-- If you add a new tab, update those maps, `TAB_ROUTE_ORDER`, and add a matching `Tabs.Screen` entry.
+- Keep route names, icons, and accents in `NAV_TABS` inside `src/shared/constants/navigationTabs.ts`; `CustomTabBar` and Settings → Pages both derive their UI from it.
+- If you add a new tab, update `NAV_TABS`, `Colors_NavBar.selected`, `TAB_ROUTE_ORDER`, and add a matching `Tabs.Screen` entry.
 - The selection pill uses a translucent route tint so it reads correctly on top of the glass surface; dark mode uses a neutral white wash for every tab.
 - `expo-glass-effect` only renders the native effect on iOS 26+; the blur fallback is intentional, not a bug.
 - The default export is also `CustomTabBar`.

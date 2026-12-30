@@ -1,7 +1,8 @@
 import { useMemo } from "react";
 import { View } from "react-native";
 
-import { Colors_NavBar, Colors_SettingsPage, getThemedColors } from "@/shared/constants/colors";
+import { Colors_SettingsPage, getThemedColors } from "@/shared/constants/colors";
+import { NAV_TABS } from "@/shared/constants/navigationTabs";
 import { BorderWidth, Radius } from "@/shared/constants/radius";
 import { Spacing } from "@/shared/constants/spacing";
 import { useTheme } from "@/providers/ThemeProvider";
@@ -139,7 +140,8 @@ export default function SalesPage() {
   return (
     <SettingsPageShell
       title={t("Sales")}
-      accent={Colors_NavBar.selected.sales}>
+      icon={NAV_TABS.sales.icon}
+      accent={NAV_TABS.sales.accent}>
       <View style={styles.card}>
         <SettingsToggleRow
           label={t("AI assistant")}
@@ -147,7 +149,7 @@ export default function SalesPage() {
           value={aiAssistant.sales}
           onValueChange={handleAiToggle}
           colors={colors}
-          accent={Colors_NavBar.selected.sales}
+          accent={NAV_TABS.sales.accent}
         />
         <View style={styles.rowDivider} />
         <SettingsToggleRow
@@ -156,7 +158,7 @@ export default function SalesPage() {
           value={aiVoiceEntry.sales}
           onValueChange={handleVoiceEntryToggle}
           colors={colors}
-          accent={Colors_NavBar.selected.sales}
+          accent={NAV_TABS.sales.accent}
         />
         <View style={styles.rowDivider} />
         <SettingsToggleRow
@@ -165,7 +167,7 @@ export default function SalesPage() {
           value={salesStrictInventory}
           onValueChange={handleStrictInventoryChange}
           colors={colors}
-          accent={Colors_NavBar.selected.sales}
+          accent={NAV_TABS.sales.accent}
         />
         <View style={styles.rowDivider} />
         <SettingsToggleRow
@@ -174,12 +176,12 @@ export default function SalesPage() {
           value={recent.sales}
           onValueChange={handleRecentToggle}
           colors={colors}
-          accent={Colors_NavBar.selected.sales}
+          accent={NAV_TABS.sales.accent}
         />
         <PrimaryButton
           title={t("Reset to default")}
           onPress={handleResetToDefault}
-          gradient={["#059669", "#047857"]}
+          gradient={[NAV_TABS.sales.accent, NAV_TABS.sales.accentDeep]}
           style={styles.resetButton}
         />
       </View>

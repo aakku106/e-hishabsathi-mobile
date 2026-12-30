@@ -16,6 +16,7 @@ The floating AI button is separate: it always uses the shared `getAccentColor(is
 | Prop | Type | Required | Default |
 | --- | --- | --- | --- |
 | `title` | `string` | yes | — |
+| `icon` | `MaterialCommunityIcons` glyph name | no | — |
 | `colors` | `{ surface, surfaceAlt, textPrimary, primary }` | yes | — |
 | `accentColor` | `string` | no | `colors.primary` |
 | `onBack` | `() => void` | no | — |
@@ -71,13 +72,26 @@ const styles = StyleSheet.create({
 - `getAppHeaderHeight(insets.top)` (exported from `AppHeader.tsx`) returns the expected height. Sales seeds its state with it to avoid a first-frame jump; the other screens start at `0` and settle after the first layout pass.
 - Screens whose form component owns the `ScrollView` pass the offset down instead, e.g. `UdharoEntryForm contentPaddingTop={headerHeight + Spacing.lg}`.
 
-Dashboard uses its green accent instead of the page's indigo `primary`:
+Dashboard passes its brand-green accent explicitly:
 
 ```tsx
 <AppHeader
   title="Dashboard"
   colors={colors}
   accentColor={colors.greenPrimary}
+  edgeToEdge
+/>
+```
+
+Pass `icon` to render a navigation glyph before the title, tinted with the same accent:
+
+```tsx
+<AppHeader
+  title="Sales"
+  icon="rhombus-outline"
+  colors={colors}
+  accentColor={accent}
+  onBack={handleBack}
   edgeToEdge
 />
 ```

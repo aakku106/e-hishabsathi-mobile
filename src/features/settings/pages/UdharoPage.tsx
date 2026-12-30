@@ -1,7 +1,8 @@
 import { useMemo } from "react";
 import { View } from "react-native";
 
-import { Colors_NavBar, Colors_SettingsPage, getThemedColors } from "@/shared/constants/colors";
+import { Colors_SettingsPage, getThemedColors } from "@/shared/constants/colors";
+import { NAV_TABS } from "@/shared/constants/navigationTabs";
 import { BorderWidth, Radius } from "@/shared/constants/radius";
 import { Spacing } from "@/shared/constants/spacing";
 import { useTheme } from "@/providers/ThemeProvider";
@@ -119,7 +120,8 @@ export default function UdharoPage() {
   return (
     <SettingsPageShell
       title={t("Udharo")}
-      accent={Colors_NavBar.selected.udharo}>
+      icon={NAV_TABS.udharo.icon}
+      accent={NAV_TABS.udharo.accent}>
       <View style={styles.card}>
         <SettingsToggleRow
           label={t("AI assistant")}
@@ -127,7 +129,7 @@ export default function UdharoPage() {
           value={aiAssistant.udharo}
           onValueChange={handleAiToggle}
           colors={colors}
-          accent={Colors_NavBar.selected.udharo}
+          accent={NAV_TABS.udharo.accent}
         />
         <View style={styles.rowDivider} />
         <SettingsToggleRow
@@ -136,7 +138,7 @@ export default function UdharoPage() {
           value={aiVoiceEntry.udharo}
           onValueChange={handleVoiceEntryToggle}
           colors={colors}
-          accent={Colors_NavBar.selected.udharo}
+          accent={NAV_TABS.udharo.accent}
         />
         <View style={styles.rowDivider} />
         <SettingsToggleRow
@@ -145,12 +147,12 @@ export default function UdharoPage() {
           value={recent.udharo}
           onValueChange={handleRecentToggle}
           colors={colors}
-          accent={Colors_NavBar.selected.udharo}
+          accent={NAV_TABS.udharo.accent}
         />
         <PrimaryButton
           title={t("Reset to default")}
           onPress={handleResetToDefault}
-          gradient={["#E11D48", "#9F1239"]}
+          gradient={[NAV_TABS.udharo.accent, NAV_TABS.udharo.accentDeep]}
           style={styles.resetButton}
         />
       </View>

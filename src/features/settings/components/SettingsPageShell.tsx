@@ -5,6 +5,7 @@ import { useRouter } from "expo-router";
 
 import { AppHeader, getAppHeaderHeight } from "@/shared/components/Header/AppHeader";
 import { Colors_SettingsPage, getThemedColors } from "@/shared/constants/colors";
+import type { NavigationIconName } from "@/shared/constants/navigationTabs";
 import { BorderWidth, Radius } from "@/shared/constants/radius";
 import { Spacing } from "@/shared/constants/spacing";
 import { useTheme } from "@/providers/ThemeProvider";
@@ -12,6 +13,8 @@ import { useTheme } from "@/providers/ThemeProvider";
 type SettingsPageShellProps = {
   /** Page title shown in the shared app header. */
   title: string;
+  /** Navigation icon shown beside the header title. */
+  icon?: NavigationIconName;
   /** Page accent for the header title/pill; defaults to the settings primary. */
   accent?: string;
   colors?: typeof Colors_SettingsPage;
@@ -55,6 +58,7 @@ function createStyles(colors: typeof Colors_SettingsPage) {
  */
 export function SettingsPageShell({
   title,
+  icon,
   accent,
   colors: colorsProp,
   children,
@@ -76,6 +80,7 @@ export function SettingsPageShell({
       <View style={styles.headerOverlay} onLayout={(event) => setHeaderHeight(event.nativeEvent.layout.height)}>
         <AppHeader
           title={title}
+          icon={icon}
           colors={themedColors}
           accentColor={accent}
           onBack={() => {

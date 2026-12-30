@@ -159,10 +159,10 @@ export const Colors_TaxPage: PageColors = {
 
 export const Colors_NavBar = {
   selected: {
-    sales: "#059669",
+    sales: "#2F7D68",
     buy: "#B45309",
     udharo: "#E11D48",
-    dashBoard: "#4F46E5",
+    dashBoard: "#2F7D68",
     settings: "#1D4ED8",
   },
   barBackground: "#FFFFFF",

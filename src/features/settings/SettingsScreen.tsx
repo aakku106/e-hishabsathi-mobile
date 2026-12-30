@@ -24,7 +24,8 @@ import { useTheme, type ThemeMode } from "@/providers/ThemeProvider";
 import { useAuthStore } from "@/store/auth.store";
 import { useSettingsStore } from "@/store/settings.store";
 import { AppHeader } from "@/shared/components/Header/AppHeader";
-import { Colors_NavBar, Colors_SettingsPage, getThemedColors } from "@/shared/constants/colors";
+import { Colors_SettingsPage, getThemedColors } from "@/shared/constants/colors";
+import { NAV_TABS } from "@/shared/constants/navigationTabs";
 import { BorderWidth, Radius } from "@/shared/constants/radius";
 import { tierBoxShadow, withAlpha } from "@/shared/constants/shadows";
 import { Spacing } from "@/shared/constants/spacing";
@@ -655,41 +656,41 @@ export default function SettingsScreen() {
           <Text style={styles.sectionTitle}>{copy.pages}</Text>
           <View style={styles.card}>
             <SettingsLink
-              icon="cash-register"
+              icon={NAV_TABS.sales.icon}
               label={copy.sales}
               colors={colors}
               styles={styles}
-              accent={Colors_NavBar.selected.sales}
+              accent={NAV_TABS.sales.accent}
               onPress={() => router.push("/settings/pages/sales")}
             />
             <View style={styles.rowDivider} />
 
             <SettingsLink
-              icon="cart-outline"
+              icon={NAV_TABS.buy.icon}
               label={copy.buy}
               colors={colors}
               styles={styles}
-              accent={Colors_NavBar.selected.buy}
+              accent={NAV_TABS.buy.accent}
               onPress={() => router.push("/settings/pages/buy")}
             />
             <View style={styles.rowDivider} />
 
             <SettingsLink
-              icon="account-cash-outline"
+              icon={NAV_TABS.udharo.icon}
               label={copy.udharo}
               colors={colors}
               styles={styles}
-              accent={Colors_NavBar.selected.udharo}
+              accent={NAV_TABS.udharo.accent}
               onPress={() => router.push("/settings/pages/udharo")}
             />
             <View style={styles.rowDivider} />
 
             <SettingsLink
-              icon="view-dashboard-outline"
+              icon={NAV_TABS.dashBoard.icon}
               label={copy.dashboard}
               colors={colors}
               styles={styles}
-              accent={Colors_NavBar.selected.dashBoard}
+              accent={NAV_TABS.dashBoard.accent}
               onPress={() => router.push("/settings/pages/dashboard")}
             />
           </View>

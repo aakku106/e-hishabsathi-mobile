@@ -19,6 +19,8 @@ type AppHeaderColors = {
 
 type AppHeaderProps = {
   title: string;
+  /** Optional glyph rendered before the title, tinted with the page accent. */
+  icon?: keyof typeof MaterialCommunityIcons.glyphMap;
   colors: AppHeaderColors;
   /** Page accent for the title and notification dot. Defaults to `colors.primary`. */
   accentColor?: string;
@@ -55,6 +57,7 @@ export function getAppHeaderHeight(topInset: number): number {
  */
 export function AppHeader({
   title,
+  icon,
   colors,
   accentColor,
   onBack,
@@ -117,9 +120,18 @@ export function AppHeader({
               borderColor: withAlpha(accent, isDark ? 0.3 : 0.22),
             },
           ]}>
-          <Text style={[styles.title, { color: accent }]} numberOfLines={1}>
-            {title}
-          </Text>
+          <View style={styles.titleContent}>
+            {!!icon && (
+              <MaterialCommunityIcons
+                name={icon}
+                size={18}
+                color={accent}
+              />
+            )}
+            <Text style={[styles.title, { color: accent }]} numberOfLines={1}>
+              {title}
+            </Text>
+          </View>
         </View>
 
         {showNotifications && (
@@ -171,7 +183,15 @@ function createStyles(colors: Pick<AppHeaderColors, "textPrimary">) {
       alignItems: "center",
       justifyContent: "center",
     },
+    titleContent: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: Spacing.xs,
+      paddingHorizontal: Spacing.sm,
+    },
     title: {
+      flexShrink: 1,
       fontSize: FontSize.lg,
       fontWeight: FontWeight.bold,
       textAlign: "center",
