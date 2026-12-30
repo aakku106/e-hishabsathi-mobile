@@ -8,12 +8,14 @@ import {
   DEFAULT_AI_ASSISTANT,
   DEFAULT_AI_VOICE_ENTRY,
   DEFAULT_RECENT_ENTRIES,
+  DEFAULT_SALES_FEEDBACK,
   useSettingsStore,
   type AiAssistantSettings,
   type AiVoiceEntryPage,
   type AiVoiceEntrySettings,
   type PageKey,
   type RecentEntriesSettings,
+  type SalesFeedbackSettings,
 } from "@/store/settings.store";
 import type { ThemeMode } from "@/providers/ThemeProvider";
 import { resolveDeviceTierForDefaults } from "@/shared/utils/deviceTier";
@@ -29,6 +31,8 @@ export async function hydrateStores(): Promise<void> {
     themeMode,
     language,
     strictInventory,
+    feedbackSound,
+    feedbackVisual,
     aiSales,
     aiBuy,
     aiUdharo,
@@ -46,6 +50,8 @@ export async function hydrateStores(): Promise<void> {
     getSetting(SETTING_KEYS.themeMode),
     getSetting(SETTING_KEYS.language),
     getSetting(SETTING_KEYS.salesStrictInventory),
+    getSetting(SETTING_KEYS.salesFeedback.sound),
+    getSetting(SETTING_KEYS.salesFeedback.visual),
     getSetting(SETTING_KEYS.aiAssistant.sales),
     getSetting(SETTING_KEYS.aiAssistant.buy),
     getSetting(SETTING_KEYS.aiAssistant.udharo),
@@ -63,6 +69,11 @@ export async function hydrateStores(): Promise<void> {
 
   const storedTheme: ThemeMode =
     themeMode === "dark" || themeMode === "system" ? themeMode : "light";
+
+  const salesFeedback: SalesFeedbackSettings = {
+    sound: parseFlag(feedbackSound, DEFAULT_SALES_FEEDBACK.sound),
+    visual: parseFlag(feedbackVisual, DEFAULT_SALES_FEEDBACK.visual),
+  };
 
   const aiAssistant: AiAssistantSettings = {
     sales: parseFlag(aiSales, DEFAULT_AI_ASSISTANT.sales),
@@ -94,6 +105,7 @@ export async function hydrateStores(): Promise<void> {
     language === "np" ? "np" : "en",
     {
       salesStrictInventory: parseFlag(strictInventory, true),
+      salesFeedback,
       aiAssistant,
       recent,
       aiVoiceEntry,
@@ -113,6 +125,13 @@ export async function persistSalesStrictInventory(
   enabled: boolean,
 ): Promise<void> {
   await setSetting(SETTING_KEYS.salesStrictInventory, String(enabled));
+}
+
+export async function persistSalesFeedback(
+  kind: keyof SalesFeedbackSettings,
+  enabled: boolean,
+): Promise<void> {
+  await setSetting(SETTING_KEYS.salesFeedback[kind], String(enabled));
 }
 
 export async function persistAiAssistant(

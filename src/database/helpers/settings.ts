@@ -40,6 +40,11 @@ export const SETTING_KEYS = {
   language: "settings.language",
   /** Sales may only use products that already exist in inventory. */
   salesStrictInventory: "settings.sales.strictInventory",
+  /** Sound and visual confirmation after a sale is saved. */
+  salesFeedback: {
+    sound: "settings.sales.feedbackSound",
+    visual: "settings.sales.feedbackVisual",
+  },
   /** Per-page visibility of the floating AI assistant button. */
   aiAssistant: {
     sales: "settings.aiAssistant.sales",

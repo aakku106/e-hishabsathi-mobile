@@ -1,5 +1,6 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { useAudioPlayer, type AudioPlayer } from "expo-audio";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -50,6 +51,28 @@ import {
   CreateSalesEntrySchema,
 } from "../validation";
 import type { SalesEntry } from "../types";
+import {
+  SalesSuccessFeedback,
+  type SalesSuccessFeedbackData,
+} from "./SalesSuccessFeedback";
+
+const SALE_SUCCESS_SOUND = require("@/assets/sounds/sale-success.wav");
+
+/** Best-effort replay of a short UI sound; never blocks or breaks the save. */
+function replaySuccessSound(player: AudioPlayer) {
+  void (async () => {
+    try {
+      await player.seekTo(0);
+    } catch {
+      // Ignore: fall through and try playing from the current position.
+    }
+    try {
+      player.play();
+    } catch {
+      // Audio feedback is a progressive enhancement.
+    }
+  })();
+}
 
 type SpeechRecognitionLike = {
   lang: string;
@@ -183,8 +206,16 @@ export default function SalesEntryForm() {
   const salesStrictInventory = useSettingsStore(
     (state) => state.salesStrictInventory,
   );
+  const salesFeedback = useSettingsStore((state) => state.salesFeedback);
   const recentSales = useSettingsStore((state) => state.recent.sales);
   const aiVoiceEntry = useSettingsStore((state) => state.aiVoiceEntry.sales);
+  const successSoundPlayer = useAudioPlayer(SALE_SUCCESS_SOUND);
+  const [successFeedback, setSuccessFeedback] =
+    useState<SalesSuccessFeedbackData | null>(null);
+  const feedbackIdRef = useRef(0);
+  const handleDismissSuccessFeedback = useCallback((id: number) => {
+    setSuccessFeedback((current) => (current?.id === id ? null : current));
+  }, []);
 
   const handleExtraDetailSelect = (id: string, selected: DropdownOption) => {
     setProducts((prev) =>
@@ -382,6 +413,8 @@ export default function SalesEntryForm() {
       return;
     }
 
+    const savedTotal = validated.reduce((sum, item) => sum + item.amount, 0);
+
     createSale.mutate(
       {
         items: validated.map((data, index) => ({
@@ -395,6 +428,16 @@ export default function SalesEntryForm() {
       {
         onSuccess: () => {
           hapticSuccess();
+          if (salesFeedback.sound) {
+            replaySuccessSound(successSoundPlayer);
+          }
+          if (salesFeedback.visual) {
+            feedbackIdRef.current += 1;
+            setSuccessFeedback({
+              id: feedbackIdRef.current,
+              total: savedTotal,
+            });
+          }
           handleReset();
         },
         onError: hapticError,
@@ -883,6 +926,11 @@ export default function SalesEntryForm() {
         </View>
         )}
       </ScrollView>
+
+      <SalesSuccessFeedback
+        feedback={successFeedback}
+        onDismiss={handleDismissSuccessFeedback}
+      />
 
       <AIAssistant page="sales" />
     </SafeAreaView>

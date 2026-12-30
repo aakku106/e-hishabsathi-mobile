@@ -17,6 +17,7 @@ import {
   persistAiAssistant,
   persistAiVoiceEntry,
   persistRecent,
+  persistSalesFeedback,
   persistSalesStrictInventory,
 } from "@/lib/hydration";
 import { useSettingsStore } from "@/store/settings.store";
@@ -42,6 +43,8 @@ export default function SalesPage() {
     setRecent,
     salesStrictInventory,
     setSalesStrictInventory,
+    salesFeedback,
+    setSalesFeedback,
   } = useSettingsStore();
 
   const showSaveError = () => {
@@ -82,6 +85,28 @@ export default function SalesPage() {
     if (!saved) showSaveError();
   };
 
+  const handleSoundFeedbackToggle = async (enabled: boolean) => {
+    hapticSelection();
+    const saved = await persistSetting({
+      previous: salesFeedback.sound,
+      next: enabled,
+      apply: (value) => setSalesFeedback("sound", value),
+      persist: (value) => persistSalesFeedback("sound", value),
+    });
+    if (!saved) showSaveError();
+  };
+
+  const handleVisualFeedbackToggle = async (enabled: boolean) => {
+    hapticSelection();
+    const saved = await persistSetting({
+      previous: salesFeedback.visual,
+      next: enabled,
+      apply: (value) => setSalesFeedback("visual", value),
+      persist: (value) => persistSalesFeedback("visual", value),
+    });
+    if (!saved) showSaveError();
+  };
+
   const handleRecentToggle = async (enabled: boolean) => {
     hapticSelection();
     const saved = await persistSetting({
@@ -108,6 +133,18 @@ export default function SalesPage() {
             next: true,
             apply: setSalesStrictInventory,
             persist: persistSalesStrictInventory,
+          }),
+          persistSetting({
+            previous: salesFeedback.sound,
+            next: true,
+            apply: (value) => setSalesFeedback("sound", value),
+            persist: (value) => persistSalesFeedback("sound", value),
+          }),
+          persistSetting({
+            previous: salesFeedback.visual,
+            next: true,
+            apply: (value) => setSalesFeedback("visual", value),
+            persist: (value) => persistSalesFeedback("visual", value),
           }),
           persistSetting({
             previous: aiAssistant.sales,
@@ -166,6 +203,24 @@ export default function SalesPage() {
           hint={t("Sales must use products that already exist in Inventory")}
           value={salesStrictInventory}
           onValueChange={handleStrictInventoryChange}
+          colors={colors}
+          accent={NAV_TABS.sales.accent}
+        />
+        <View style={styles.rowDivider} />
+        <SettingsToggleRow
+          label={t("Sound feedback")}
+          hint={t("Play a sound after a sale is saved")}
+          value={salesFeedback.sound}
+          onValueChange={handleSoundFeedbackToggle}
+          colors={colors}
+          accent={NAV_TABS.sales.accent}
+        />
+        <View style={styles.rowDivider} />
+        <SettingsToggleRow
+          label={t("Visual feedback")}
+          hint={t("Show a success animation after a sale is saved")}
+          value={salesFeedback.visual}
+          onValueChange={handleVisualFeedbackToggle}
           colors={colors}
           accent={NAV_TABS.sales.accent}
         />
