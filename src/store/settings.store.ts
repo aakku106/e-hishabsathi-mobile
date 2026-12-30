@@ -14,6 +14,12 @@ export type AiAssistantSettings = Record<PageKey, boolean>;
 /** Per-page visibility of the AI voice-entry button on the entry forms. */
 export type AiVoiceEntrySettings = Record<AiVoiceEntryPage, boolean>;
 
+/** Audio and visual confirmation after a sale is saved. */
+export type SalesFeedbackSettings = {
+  sound: boolean;
+  visual: boolean;
+};
+
 /**
  * Whether a page's recent-entries list is shown. Only the pages that render
  * one (sales, buys, udharo) carry a toggle.
@@ -39,9 +45,16 @@ export const DEFAULT_RECENT_ENTRIES: RecentEntriesSettings = {
   udharo: true,
 };
 
+export const DEFAULT_SALES_FEEDBACK: SalesFeedbackSettings = {
+  sound: true,
+  visual: true,
+};
+
 export type PageSettings = {
   /** Sales may only use products that already exist in inventory. */
   salesStrictInventory: boolean;
+  /** Sound and visual confirmation shown after a sale is saved. */
+  salesFeedback: SalesFeedbackSettings;
   aiAssistant: AiAssistantSettings;
   recent: RecentEntriesSettings;
   /**
@@ -59,6 +72,7 @@ export type PageSettings = {
 
 export const DEFAULT_PAGE_SETTINGS: PageSettings = {
   salesStrictInventory: true,
+  salesFeedback: DEFAULT_SALES_FEEDBACK,
   aiAssistant: DEFAULT_AI_ASSISTANT,
   recent: DEFAULT_RECENT_ENTRIES,
   aiVoiceEntry: DEFAULT_AI_VOICE_ENTRY,
@@ -74,6 +88,10 @@ type SettingsState = PageSettings & {
   setCurrency: (currency: string) => void;
   setLanguage: (language: "en" | "np") => void;
   setSalesStrictInventory: (enabled: boolean) => void;
+  setSalesFeedback: (
+    kind: keyof SalesFeedbackSettings,
+    enabled: boolean,
+  ) => void;
   setAiAssistant: (page: PageKey, enabled: boolean) => void;
   setRecent: (page: "sales" | "buy" | "udharo", enabled: boolean) => void;
   setAiVoiceEntry: (page: AiVoiceEntryPage, enabled: boolean) => void;
@@ -96,6 +114,10 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   setLanguage: (language) => set({ language }),
   setSalesStrictInventory: (salesStrictInventory) =>
     set({ salesStrictInventory }),
+  setSalesFeedback: (kind, enabled) =>
+    set((state) => ({
+      salesFeedback: { ...state.salesFeedback, [kind]: enabled },
+    })),
   setAiAssistant: (page, enabled) =>
     set((state) => ({
       aiAssistant: { ...state.aiAssistant, [page]: enabled },
@@ -116,6 +138,8 @@ export const useSettingsStore = create<SettingsState>((set) => ({
       salesStrictInventory:
         pageSettings?.salesStrictInventory ??
         DEFAULT_PAGE_SETTINGS.salesStrictInventory,
+      salesFeedback:
+        pageSettings?.salesFeedback ?? DEFAULT_SALES_FEEDBACK,
       aiAssistant: pageSettings?.aiAssistant ?? DEFAULT_AI_ASSISTANT,
       recent: pageSettings?.recent ?? DEFAULT_RECENT_ENTRIES,
       aiVoiceEntry:

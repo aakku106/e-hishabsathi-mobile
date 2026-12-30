@@ -1,5 +1,6 @@
 import { getDatabase } from "@/database/sqlite";
 import { mapCamelCase } from "@/database/helpers";
+import { getActiveOwnerId } from "@/database/ownership";
 import { generateUuid } from "@/shared/utils/uuid";
 
 import type {
@@ -29,8 +30,9 @@ export async function createBackupLog(
 
   const id = generateUuid();
   await db.runAsync(
-    `INSERT INTO local_udaaro_backup_log (id, backup_at, record_count)
-     VALUES (?, ?, ?)`,
+    `INSERT INTO local_udaaro_backup_log (owner_id, id, backup_at, record_count)
+     VALUES (?, ?, ?, ?)`,
+    getActiveOwnerId(),
     id,
     input.backupAt,
     input.recordCount,
@@ -49,10 +51,11 @@ export async function updateBackupStatus(
   await db.runAsync(
     `UPDATE local_udaaro_backup_log
      SET status = ?, remote_ref = ?
-     WHERE id = ?`,
+     WHERE id = ? AND owner_id = ?`,
     status,
     remoteRef ?? null,
     id,
+    getActiveOwnerId(),
   );
 }
 
@@ -61,7 +64,10 @@ export async function fetchBackupLogs(): Promise<LocalUdaaroBackupLog[]> {
   if (!db) return [];
 
   const rows = await db.getAllAsync<BackupLogRow>(
-    "SELECT * FROM local_udaaro_backup_log ORDER BY backup_at DESC",
+    `SELECT * FROM local_udaaro_backup_log
+     WHERE owner_id = ?
+     ORDER BY backup_at DESC`,
+    getActiveOwnerId(),
   );
 
   return rows.map((row) =>

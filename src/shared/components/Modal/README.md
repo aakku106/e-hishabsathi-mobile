@@ -8,7 +8,7 @@ Not yet implemented — this folder only contains this README.
 
 A shared modal/dialog wrapper (backdrop + centered panel + close handling) for confirmations and small forms, so features don't each reimplement `Modal` + `TouchableWithoutFeedback` boilerplate.
 
-[DatePicker/DropDown.tsx](../DatePicker/README.md) already has an inline example of this backdrop + modal pattern (see its `Modal` + `modalOverlay` usage) that a shared `Modal` component could be extracted from.
+[DatePicker/DropDown.tsx](../DatePicker/README.md) now uses `@expo/ui` `Picker`, so there is no inline React Native `Modal` example left to extract.
 
 ## Suggested shape
 

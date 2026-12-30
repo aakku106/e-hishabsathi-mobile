@@ -1,7 +1,8 @@
 import { useMemo } from "react";
 import { View } from "react-native";
 
-import { Colors_NavBar, Colors_SettingsPage, getThemedColors } from "@/shared/constants/colors";
+import { Colors_SettingsPage, getThemedColors } from "@/shared/constants/colors";
+import { NAV_TABS } from "@/shared/constants/navigationTabs";
 import { BorderWidth, Radius } from "@/shared/constants/radius";
 import { Spacing } from "@/shared/constants/spacing";
 import { useTheme } from "@/providers/ThemeProvider";
@@ -16,6 +17,7 @@ import {
   persistAiAssistant,
   persistAiVoiceEntry,
   persistRecent,
+  persistSalesFeedback,
   persistSalesStrictInventory,
 } from "@/lib/hydration";
 import { useSettingsStore } from "@/store/settings.store";
@@ -41,6 +43,8 @@ export default function SalesPage() {
     setRecent,
     salesStrictInventory,
     setSalesStrictInventory,
+    salesFeedback,
+    setSalesFeedback,
   } = useSettingsStore();
 
   const showSaveError = () => {
@@ -81,6 +85,28 @@ export default function SalesPage() {
     if (!saved) showSaveError();
   };
 
+  const handleSoundFeedbackToggle = async (enabled: boolean) => {
+    hapticSelection();
+    const saved = await persistSetting({
+      previous: salesFeedback.sound,
+      next: enabled,
+      apply: (value) => setSalesFeedback("sound", value),
+      persist: (value) => persistSalesFeedback("sound", value),
+    });
+    if (!saved) showSaveError();
+  };
+
+  const handleVisualFeedbackToggle = async (enabled: boolean) => {
+    hapticSelection();
+    const saved = await persistSetting({
+      previous: salesFeedback.visual,
+      next: enabled,
+      apply: (value) => setSalesFeedback("visual", value),
+      persist: (value) => persistSalesFeedback("visual", value),
+    });
+    if (!saved) showSaveError();
+  };
+
   const handleRecentToggle = async (enabled: boolean) => {
     hapticSelection();
     const saved = await persistSetting({
@@ -107,6 +133,18 @@ export default function SalesPage() {
             next: true,
             apply: setSalesStrictInventory,
             persist: persistSalesStrictInventory,
+          }),
+          persistSetting({
+            previous: salesFeedback.sound,
+            next: true,
+            apply: (value) => setSalesFeedback("sound", value),
+            persist: (value) => persistSalesFeedback("sound", value),
+          }),
+          persistSetting({
+            previous: salesFeedback.visual,
+            next: true,
+            apply: (value) => setSalesFeedback("visual", value),
+            persist: (value) => persistSalesFeedback("visual", value),
           }),
           persistSetting({
             previous: aiAssistant.sales,
@@ -139,7 +177,8 @@ export default function SalesPage() {
   return (
     <SettingsPageShell
       title={t("Sales")}
-      accent={Colors_NavBar.selected.sales}>
+      icon={NAV_TABS.sales.icon}
+      accent={NAV_TABS.sales.accent}>
       <View style={styles.card}>
         <SettingsToggleRow
           label={t("AI assistant")}
@@ -147,7 +186,7 @@ export default function SalesPage() {
           value={aiAssistant.sales}
           onValueChange={handleAiToggle}
           colors={colors}
-          accent={Colors_NavBar.selected.sales}
+          accent={NAV_TABS.sales.accent}
         />
         <View style={styles.rowDivider} />
         <SettingsToggleRow
@@ -156,7 +195,7 @@ export default function SalesPage() {
           value={aiVoiceEntry.sales}
           onValueChange={handleVoiceEntryToggle}
           colors={colors}
-          accent={Colors_NavBar.selected.sales}
+          accent={NAV_TABS.sales.accent}
         />
         <View style={styles.rowDivider} />
         <SettingsToggleRow
@@ -165,7 +204,25 @@ export default function SalesPage() {
           value={salesStrictInventory}
           onValueChange={handleStrictInventoryChange}
           colors={colors}
-          accent={Colors_NavBar.selected.sales}
+          accent={NAV_TABS.sales.accent}
+        />
+        <View style={styles.rowDivider} />
+        <SettingsToggleRow
+          label={t("Sound feedback")}
+          hint={t("Play a sound after a sale is saved")}
+          value={salesFeedback.sound}
+          onValueChange={handleSoundFeedbackToggle}
+          colors={colors}
+          accent={NAV_TABS.sales.accent}
+        />
+        <View style={styles.rowDivider} />
+        <SettingsToggleRow
+          label={t("Visual feedback")}
+          hint={t("Show a success animation after a sale is saved")}
+          value={salesFeedback.visual}
+          onValueChange={handleVisualFeedbackToggle}
+          colors={colors}
+          accent={NAV_TABS.sales.accent}
         />
         <View style={styles.rowDivider} />
         <SettingsToggleRow
@@ -174,12 +231,12 @@ export default function SalesPage() {
           value={recent.sales}
           onValueChange={handleRecentToggle}
           colors={colors}
-          accent={Colors_NavBar.selected.sales}
+          accent={NAV_TABS.sales.accent}
         />
         <PrimaryButton
           title={t("Reset to default")}
           onPress={handleResetToDefault}
-          gradient={["#059669", "#047857"]}
+          gradient={[NAV_TABS.sales.accent, NAV_TABS.sales.accentDeep]}
           style={styles.resetButton}
         />
       </View>

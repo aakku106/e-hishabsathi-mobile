@@ -2,6 +2,7 @@ import type { SQLiteDatabase } from "expo-sqlite";
 
 import { getDatabase } from "@/database/sqlite";
 import { mapCamelCase } from "@/database/helpers";
+import { getActiveOwnerId } from "@/database/ownership";
 import { generateUuid } from "@/shared/utils/uuid";
 
 import type { LocalUdaaroCustomer } from "./types";
@@ -23,14 +24,16 @@ export type CreateCustomerInput = {
 export async function createCustomer(
   input: CreateCustomerInput,
   database?: SQLiteDatabase,
+  ownerId = getActiveOwnerId(),
 ): Promise<string> {
   const db = database ?? getDatabase();
   if (!db) throw new Error("Database is not ready yet");
 
   const id = generateUuid();
   await db.runAsync(
-    `INSERT INTO local_udaaro_customers (id, full_name, phone_number, address)
-     VALUES (?, ?, ?, ?)`,
+    `INSERT INTO local_udaaro_customers (owner_id, id, full_name, phone_number, address)
+     VALUES (?, ?, ?, ?, ?)`,
+    ownerId,
     id,
     input.fullName,
     input.phoneNumber ?? null,
@@ -47,27 +50,37 @@ export async function createCustomer(
 export async function findOrCreateCustomer(
   input: CreateCustomerInput,
   database?: SQLiteDatabase,
+  ownerId = getActiveOwnerId(),
 ): Promise<string> {
   const db = database ?? getDatabase();
   if (!db) throw new Error("Database is not ready yet");
 
   const existing = await db.getFirstAsync<{ id: string }>(
-    "SELECT id FROM local_udaaro_customers WHERE full_name = ? COLLATE NOCASE LIMIT 1",
+    `SELECT id FROM local_udaaro_customers
+     WHERE owner_id = ? AND full_name = ? COLLATE NOCASE
+     ORDER BY created_at ASC, id ASC
+     LIMIT 1`,
+    ownerId,
     input.fullName.trim(),
   );
 
   if (existing) {
     if (input.phoneNumber) {
       await db.runAsync(
-        "UPDATE local_udaaro_customers SET phone_number = ? WHERE id = ?",
+        "UPDATE local_udaaro_customers SET phone_number = ? WHERE id = ? AND owner_id = ?",
         input.phoneNumber,
         existing.id,
+        ownerId,
       );
     }
     return existing.id;
   }
 
-  return createCustomer({ ...input, fullName: input.fullName.trim() }, db);
+  return createCustomer(
+    { ...input, fullName: input.fullName.trim() },
+    db,
+    ownerId,
+  );
 }
 
 export async function fetchCustomers(): Promise<LocalUdaaroCustomer[]> {
@@ -75,7 +88,10 @@ export async function fetchCustomers(): Promise<LocalUdaaroCustomer[]> {
   if (!db) return [];
 
   const rows = await db.getAllAsync<CustomerRow>(
-    "SELECT * FROM local_udaaro_customers ORDER BY full_name COLLATE NOCASE ASC",
+    `SELECT * FROM local_udaaro_customers
+     WHERE owner_id = ?
+     ORDER BY full_name COLLATE NOCASE ASC`,
+    getActiveOwnerId(),
   );
 
   return rows.map((row) =>
@@ -90,8 +106,9 @@ export async function fetchCustomerById(
   if (!db) return null;
 
   const row = await db.getFirstAsync<CustomerRow>(
-    "SELECT * FROM local_udaaro_customers WHERE id = ?",
+    "SELECT * FROM local_udaaro_customers WHERE id = ? AND owner_id = ?",
     id,
+    getActiveOwnerId(),
   );
   if (!row) return null;
 
@@ -127,11 +144,11 @@ export async function updateCustomer(
 
   if (assignments.length === 0) return;
 
-  params.push(id);
+  params.push(id, getActiveOwnerId());
   await db.runAsync(
     `UPDATE local_udaaro_customers
      SET ${assignments.join(", ")}
-     WHERE id = ?`,
+     WHERE id = ? AND owner_id = ?`,
     ...params,
   );
 }
@@ -141,7 +158,8 @@ export async function deleteCustomer(id: string): Promise<void> {
   if (!db) return;
 
   await db.runAsync(
-    "DELETE FROM local_udaaro_customers WHERE id = ?",
+    "DELETE FROM local_udaaro_customers WHERE id = ? AND owner_id = ?",
     id,
+    getActiveOwnerId(),
   );
 }

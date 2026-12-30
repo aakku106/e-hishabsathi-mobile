@@ -1,5 +1,7 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 
+import { getActiveOwnerId } from "./ownership";
+
 export const PRODUCT_STOCK_VALUE_EXPRESSION =
   "COALESCE(cost_price, 0) * stock_quantity";
 
@@ -19,9 +21,14 @@ export type ProductHint = {
 export async function findProductIdByName(
   db: SQLiteDatabase,
   name: string,
+  ownerId = getActiveOwnerId(),
 ): Promise<number | null> {
   const row = await db.getFirstAsync<{ id: number }>(
-    "SELECT id FROM products WHERE name = ? COLLATE NOCASE LIMIT 1",
+    `SELECT id FROM products
+     WHERE owner_id = ? AND name = ? COLLATE NOCASE
+     ORDER BY created_at ASC, id ASC
+     LIMIT 1`,
+    ownerId,
     name.trim(),
   );
   return row?.id ?? null;
@@ -38,15 +45,17 @@ export async function findOrCreateProduct(
   db: SQLiteDatabase,
   name: string,
   hint: ProductHint = {},
+  ownerId = getActiveOwnerId(),
 ): Promise<number> {
   const trimmed = name.trim();
 
-  const existingId = await findProductIdByName(db, trimmed);
+  const existingId = await findProductIdByName(db, trimmed, ownerId);
   if (existingId !== null) return existingId;
 
   const result = await db.runAsync(
-    `INSERT INTO products (name, category, price, cost_price, stock_quantity, created_at, updated_at)
-     VALUES (?, NULL, ?, ?, ?, datetime('now'), datetime('now'))`,
+    `INSERT INTO products (owner_id, name, category, price, cost_price, stock_quantity, created_at, updated_at)
+     VALUES (?, ?, NULL, ?, ?, ?, datetime('now'), datetime('now'))`,
+    ownerId,
     trimmed,
     hint.price ?? hint.costPrice ?? 0,
     hint.costPrice ?? null,
@@ -68,12 +77,16 @@ export async function applyStockDelta(
   db: SQLiteDatabase,
   productId: number,
   delta: number,
+  ownerId = getActiveOwnerId(),
 ): Promise<void> {
   if (!delta) return;
 
   await db.runAsync(
-    "UPDATE products SET stock_quantity = stock_quantity + ?, updated_at = datetime('now') WHERE id = ?",
+    `UPDATE products
+     SET stock_quantity = stock_quantity + ?, updated_at = datetime('now')
+     WHERE id = ? AND owner_id = ?`,
     delta,
     productId,
+    ownerId,
   );
 }

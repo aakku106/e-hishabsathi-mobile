@@ -1,6 +1,6 @@
 # DatePicker
 
-`DropDown.tsx` exports `Dropdown`, a shared single/multi-select dropdown built on a modal + `FlatList`.
+`DropDown.tsx` exports `Dropdown`, a shared single-select dropdown backed by the universal `@expo/ui` `Picker` (`Host` + `Picker` + `Picker.Item`).
 
 ## Status
 
@@ -11,22 +11,25 @@ Implemented.
 
 ## What it does
 
-- Shows a button with the current selection (or `placeholder`).
-- Tapping it opens a modal list of `options`.
-- `maxSelectable={1}` (default) behaves as single-select and closes on pick; `maxSelectable > 1` behaves as multi-select up to that limit.
-- Defaults to `Colors_SalesPage` tokens, overridable via color props.
+- Renders the native picker UI: a SwiftUI menu picker on iOS, a Material 3 exposed dropdown on Android, and a native `<select>` on web.
+- Shows the selected option label; tapping opens the native menu/dropdown and calls `onSelect` with the chosen `{ label, value }`.
+- Keeps its own selected state initialized from `defaultValue` (falling back to the first option).
+- Defaults to `Colors_SalesPage` tokens for the iOS wrapper chrome, overridable via color props.
 
 ## Props
 
 | Prop | Type | Required | Default |
 | --- | --- | --- | --- |
 | `options` | `DropdownOption[]` (`{ label, value }`) | yes | — |
-| `defaultValue` | `DropdownOption \| DropdownOption[]` | no | — |
+| `defaultValue` | `DropdownOption` | no | — |
 | `placeholder` | `string` | no | `"Select an option"` |
-| `maxSelectable` | `number` | no | `1` |
-| `onSelect` | `(selected: DropdownOption \| DropdownOption[]) => void` | no | — |
-| `bgColor` / `textColor` / `dropdownBgColor` / `dropdownTextColor` / `borderColor` | `string` | no | `Colors_SalesPage.*` |
-| `containerStyle` / `buttonStyle` / `textStyle` / `dropdownListStyle` | `StyleProp<...>` | no | — |
+| `onSelect` | `(selected: DropdownOption) => void` | no | — |
+| `enabled` | `boolean` | no | `true` |
+| `accessibilityLabel` | `string` | no | `placeholder` |
+| `accentColor` | `string` | no | — |
+| `bgColor` / `borderColor` | `string` | no | `Colors_SalesPage.surface` / `.border` |
+| `containerStyle` | `StyleProp<ViewStyle>` | no | — |
+| `buttonStyle` | `StyleProp<ViewStyle>` | no | — |
 
 ## How to use it
 
@@ -39,24 +42,18 @@ const options = [
   { label: "Restaurant", value: "restaurant" },
 ];
 
-// Single select
 <Dropdown
   options={options}
   placeholder="Select Business Type"
   defaultValue={options[0]}
   onSelect={(selected) => console.log(selected)}
 />
-
-// Multi select (up to 2 options)
-<Dropdown
-  options={options}
-  placeholder="Select Types"
-  maxSelectable={2}
-  onSelect={(selected) => console.log(selected)}
-/>
 ```
 
 ## Notes
 
+- Single-selection only; the previous modal + `FlatList` multi-select behavior was removed with the move to `@expo/ui` `Picker`.
+- If `options` changes and no longer contains the selected value, the current selection is kept (and included in the picker items) until the parent selects a replacement.
+- On Android the native Material text field owns its own background and chrome; `bgColor`, `borderColor`, and `buttonStyle` chrome is applied only on iOS (with `containerStyle` applying on all platforms).
 - The default export is also `Dropdown`.
 - The folder name is historical; rename it only as part of a deliberate component move.

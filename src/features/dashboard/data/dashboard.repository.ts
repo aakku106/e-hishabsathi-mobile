@@ -2,6 +2,7 @@ import dayjs, { type Dayjs } from "dayjs";
 
 import { PRODUCT_STOCK_VALUE_EXPRESSION } from "@/database/products";
 import { getDatabase } from "@/database/sqlite";
+import { getActiveOwnerId } from "@/database/ownership";
 import { profit as calculateProfit } from "@/shared/utils/calculations";
 import {
   bsMonthDateRange,
@@ -76,7 +77,9 @@ export async function fetchProfitSummary(): Promise<ProfitSummary> {
   }>(
     `SELECT COALESCE(SUM(amount), 0) AS totalSales,
             COALESCE(SUM(${SALES_COST_EXPRESSION}), 0) AS totalCost
-     FROM sales_entries`,
+     FROM sales_entries
+     WHERE owner_id = ?`,
+    getActiveOwnerId(),
   );
   const totalSales = row?.totalSales ?? 0;
   const totalCost = row?.totalCost ?? 0;
@@ -124,14 +127,15 @@ export async function fetchDashboardData(
 
   // `sold_at` is stored in UTC, so the weekday bucket is converted to local
   // time. The month trend uses `bs_date`, which is already the local BS date.
+  const ownerId = getActiveOwnerId();
   const rows = await db.getAllAsync<DashboardQueryRow>(
     `SELECT
        'stats' AS rowType,
-       (SELECT COALESCE(SUM(amount), 0) FROM sales_entries WHERE ${salesWhere}) AS totalSales,
-       (SELECT COALESCE(SUM(${SALES_COST_EXPRESSION}), 0) FROM sales_entries WHERE ${salesWhere}) AS totalCost,
-       (SELECT COALESCE(SUM(amount), 0) FROM udharo_entries WHERE created_at >= ?) AS totalUdharo,
-       (SELECT COALESCE(SUM(${PRODUCT_STOCK_VALUE_EXPRESSION}), 0) FROM products) AS stockValue,
-       (SELECT COUNT(*) FROM products WHERE stock_quantity < 10) AS lowStockCount,
+       (SELECT COALESCE(SUM(amount), 0) FROM sales_entries WHERE owner_id = ? AND ${salesWhere}) AS totalSales,
+       (SELECT COALESCE(SUM(${SALES_COST_EXPRESSION}), 0) FROM sales_entries WHERE owner_id = ? AND ${salesWhere}) AS totalCost,
+       (SELECT COALESCE(SUM(amount), 0) FROM udharo_entries WHERE owner_id = ? AND created_at >= ?) AS totalUdharo,
+       (SELECT COALESCE(SUM(${PRODUCT_STOCK_VALUE_EXPRESSION}), 0) FROM products WHERE owner_id = ?) AS stockValue,
+       (SELECT COUNT(*) FROM products WHERE owner_id = ? AND stock_quantity < 10) AS lowStockCount,
        NULL AS weekday,
        NULL AS amount,
        NULL AS month
@@ -143,7 +147,7 @@ export async function fetchDashboardData(
        COALESCE(SUM(amount), 0),
        NULL
      FROM sales_entries
-     WHERE ${salesWhere}
+     WHERE owner_id = ? AND ${salesWhere}
      GROUP BY weekday
      UNION ALL
      SELECT
@@ -153,12 +157,19 @@ export async function fetchDashboardData(
        COALESCE(SUM(amount), 0),
        substr(bs_date, 1, 7) AS month
      FROM sales_entries
-     WHERE bs_date >= ? AND bs_date < ?
+     WHERE owner_id = ? AND bs_date >= ? AND bs_date < ?
      GROUP BY month`,
+    ownerId,
     ...salesParams, // totalSales
+    ownerId,
     ...salesParams, // totalCost
+    ownerId,
     udharoStart,
+    ownerId,
+    ownerId,
+    ownerId,
     ...salesParams, // income bars
+    ownerId,
     trendStart,
     currentBsRange.endExclusive,
   );

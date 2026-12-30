@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 8;
+export const SCHEMA_VERSION = 9;
 
 export const MIGRATIONS: { version: number; name: string; sql: string }[] = [
   {
@@ -206,6 +206,79 @@ export const MIGRATIONS: { version: number; name: string; sql: string }[] = [
       CREATE INDEX IF NOT EXISTS idx_sales_entries_bs_date ON sales_entries (bs_date);
       CREATE INDEX IF NOT EXISTS idx_purchase_entries_bs_date ON purchase_entries (bs_date);
       CREATE INDEX IF NOT EXISTS idx_udaaro_ledger_bs_date ON local_udaaro_ledger (bs_date);
+    `,
+  },
+  {
+    version: 9,
+    name: "owner_scope",
+    sql: `
+      ALTER TABLE sales_entries ADD COLUMN owner_id TEXT NOT NULL DEFAULT 'guest';
+      ALTER TABLE purchase_entries ADD COLUMN owner_id TEXT NOT NULL DEFAULT 'guest';
+      ALTER TABLE udharo_entries ADD COLUMN owner_id TEXT NOT NULL DEFAULT 'guest';
+      ALTER TABLE products ADD COLUMN owner_id TEXT NOT NULL DEFAULT 'guest';
+      ALTER TABLE local_udaaro_customers ADD COLUMN owner_id TEXT NOT NULL DEFAULT 'guest';
+      ALTER TABLE local_udaaro_ledger ADD COLUMN owner_id TEXT NOT NULL DEFAULT 'guest';
+      ALTER TABLE local_udaaro_backup_log ADD COLUMN owner_id TEXT NOT NULL DEFAULT 'guest';
+      ALTER TABLE businesses ADD COLUMN owner_id TEXT NOT NULL DEFAULT 'guest';
+
+      ALTER TABLE local_sync_queue RENAME TO local_sync_queue_v8;
+      CREATE TABLE local_sync_queue (
+        id TEXT PRIMARY KEY,
+        client_entry_id TEXT NOT NULL,
+        entity_type TEXT NOT NULL CHECK (entity_type IN ('DAILY_SUMMARY', 'BATCH_SALE_ITEM', 'PURCHASE_BATCH', 'CREDIT_AGGREGATE')),
+        payload_json TEXT NOT NULL,
+        sync_status TEXT NOT NULL DEFAULT 'NOT_SYNCED' CHECK (sync_status IN ('NOT_SYNCED', 'SYNCING', 'SYNCED', 'FAILED')),
+        retry_count INTEGER NOT NULL DEFAULT 0,
+        entry_date TEXT NOT NULL,
+        last_attempt_at TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        owner_id TEXT NOT NULL DEFAULT 'guest',
+        UNIQUE (owner_id, client_entry_id)
+      );
+      INSERT INTO local_sync_queue (
+        id, client_entry_id, entity_type, payload_json, sync_status,
+        retry_count, entry_date, last_attempt_at, created_at, owner_id
+      )
+      SELECT
+        id, client_entry_id, entity_type, payload_json, sync_status,
+        retry_count, entry_date, last_attempt_at, created_at, 'guest'
+      FROM local_sync_queue_v8;
+      DROP TABLE local_sync_queue_v8;
+
+      DROP INDEX IF EXISTS idx_sales_entries_sold_at;
+      DROP INDEX IF EXISTS idx_purchase_entries_purchased_at;
+      DROP INDEX IF EXISTS idx_udharo_entries_created_at;
+      DROP INDEX IF EXISTS idx_products_name_nocase;
+      DROP INDEX IF EXISTS idx_sales_entries_client_uuid;
+      DROP INDEX IF EXISTS idx_purchase_entries_client_uuid;
+      DROP INDEX IF EXISTS idx_udaaro_customers_name;
+      DROP INDEX IF EXISTS idx_udaaro_ledger_date;
+      DROP INDEX IF EXISTS idx_sales_entries_batch;
+      DROP INDEX IF EXISTS idx_sales_entries_bs_date;
+      DROP INDEX IF EXISTS idx_purchase_entries_bs_date;
+      DROP INDEX IF EXISTS idx_udaaro_ledger_bs_date;
+
+      CREATE INDEX IF NOT EXISTS idx_sales_entries_owner_sold_at ON sales_entries (owner_id, sold_at);
+      CREATE INDEX IF NOT EXISTS idx_purchase_entries_owner_purchased_at ON purchase_entries (owner_id, purchased_at);
+      CREATE INDEX IF NOT EXISTS idx_udharo_entries_owner_created_at ON udharo_entries (owner_id, created_at);
+      CREATE INDEX IF NOT EXISTS idx_products_owner_name ON products (owner_id, name COLLATE NOCASE);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_sales_entries_owner_client_uuid ON sales_entries (owner_id, client_uuid);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_purchase_entries_owner_client_uuid ON purchase_entries (owner_id, client_uuid);
+      CREATE INDEX IF NOT EXISTS idx_sync_queue_owner_status ON local_sync_queue (owner_id, sync_status);
+      CREATE INDEX IF NOT EXISTS idx_sync_queue_owner_entry_date ON local_sync_queue (owner_id, entry_date);
+      CREATE INDEX IF NOT EXISTS idx_udaaro_customers_owner_name ON local_udaaro_customers (owner_id, full_name COLLATE NOCASE);
+      CREATE INDEX IF NOT EXISTS idx_udaaro_ledger_owner_customer ON local_udaaro_ledger (owner_id, customer_id);
+      CREATE INDEX IF NOT EXISTS idx_udaaro_ledger_owner_date ON local_udaaro_ledger (owner_id, transaction_date);
+      CREATE INDEX IF NOT EXISTS idx_udaaro_ledger_owner_bs_date ON local_udaaro_ledger (owner_id, bs_date);
+      CREATE INDEX IF NOT EXISTS idx_udaaro_ledger_owner_entry ON local_udaaro_ledger (owner_id, udharo_entry_id);
+      CREATE INDEX IF NOT EXISTS idx_sales_entries_owner_product ON sales_entries (owner_id, product_id);
+      CREATE INDEX IF NOT EXISTS idx_purchase_entries_owner_product ON purchase_entries (owner_id, product_id);
+      CREATE INDEX IF NOT EXISTS idx_sales_entries_owner_batch ON sales_entries (owner_id, client_batch_id);
+      CREATE INDEX IF NOT EXISTS idx_udharo_entries_owner_customer ON udharo_entries (owner_id, customer_id);
+      CREATE INDEX IF NOT EXISTS idx_sales_entries_owner_bs_date ON sales_entries (owner_id, bs_date);
+      CREATE INDEX IF NOT EXISTS idx_purchase_entries_owner_bs_date ON purchase_entries (owner_id, bs_date);
+      CREATE INDEX IF NOT EXISTS idx_udaaro_backup_log_owner_backup_at ON local_udaaro_backup_log (owner_id, backup_at);
+      CREATE INDEX IF NOT EXISTS idx_businesses_owner ON businesses (owner_id);
     `,
   },
 ];

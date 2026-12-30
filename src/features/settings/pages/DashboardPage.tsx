@@ -1,7 +1,8 @@
 import { useMemo } from "react";
 import { View } from "react-native";
 
-import { Colors_NavBar, Colors_SettingsPage, getThemedColors } from "@/shared/constants/colors";
+import { Colors_SettingsPage, getThemedColors } from "@/shared/constants/colors";
+import { NAV_TABS } from "@/shared/constants/navigationTabs";
 import { BorderWidth, Radius } from "@/shared/constants/radius";
 import { Spacing } from "@/shared/constants/spacing";
 import { useTheme } from "@/providers/ThemeProvider";
@@ -71,7 +72,8 @@ export default function DashboardPage() {
   return (
     <SettingsPageShell
       title={t("Dashboard")}
-      accent={Colors_NavBar.selected.dashBoard}>
+      icon={NAV_TABS.dashBoard.icon}
+      accent={NAV_TABS.dashBoard.accent}>
       <View style={styles.card}>
         <SettingsToggleRow
           label={t("AI assistant")}
@@ -79,12 +81,12 @@ export default function DashboardPage() {
           value={aiAssistant.dashboard}
           onValueChange={handleAiToggle}
           colors={colors}
-          accent={Colors_NavBar.selected.dashBoard}
+          accent={NAV_TABS.dashBoard.accent}
         />
         <PrimaryButton
           title={t("Reset to default")}
           onPress={handleResetToDefault}
-          gradient={["#4F46E5", "#3730A3"]}
+          gradient={[NAV_TABS.dashBoard.accent, NAV_TABS.dashBoard.accentDeep]}
           style={styles.resetButton}
         />
       </View>

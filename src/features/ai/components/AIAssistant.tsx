@@ -32,6 +32,7 @@ type AIAssistantProps = {
  */
 export function AIAssistant({ page, bottomOffset = 92 }: AIAssistantProps) {
   const [open, setOpen] = useState(false);
+  const [hasOpened, setHasOpened] = useState(false);
   const { isDark } = useTheme();
   const tier = useDeviceTier();
   const enabled = useSettingsStore((state) => state.aiAssistant[page]);
@@ -47,7 +48,10 @@ export function AIAssistant({ page, bottomOffset = 92 }: AIAssistantProps) {
         accessibilityRole="button"
         accessibilityLabel="Open AI Assistant"
         activeOpacity={0.85}
-        onPress={() => setOpen(true)}
+        onPress={() => {
+          setHasOpened(true);
+          setOpen(true);
+        }}
         style={[styles.button, { bottom: bottomOffset }]}>
         <GlassSurface
           style={styles.glass}
@@ -62,7 +66,9 @@ export function AIAssistant({ page, bottomOffset = 92 }: AIAssistantProps) {
         <Text style={[styles.label, { color: foreground }]}>AI</Text>
       </TouchableOpacity>
 
-      {open && <AIOverlay visible={open} onClose={() => setOpen(false)} />}
+      {hasOpened && (
+        <AIOverlay visible={open} onClose={() => setOpen(false)} />
+      )}
     </View>
   );
 }

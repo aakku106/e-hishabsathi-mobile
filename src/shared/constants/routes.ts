@@ -1,8 +1,6 @@
 export const Routes = {
   auth: {
     login: "/(auth)/login",
-    onboarding: "/(auth)/onboarding",
-    businessType: "/(auth)/business-type",
   },
   tabs: {
     sales: "/(tabs)/01-sales",

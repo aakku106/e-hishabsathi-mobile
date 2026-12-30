@@ -3,6 +3,7 @@ import {
   applyStockDelta,
 } from "@/database/products";
 import { getDatabase } from "@/database/sqlite";
+import { getActiveOwnerId } from "@/database/ownership";
 
 import type {
   CreateProductInput,
@@ -42,7 +43,11 @@ export async function fetchProducts(): Promise<Product[]> {
   if (!db) throw new Error("Database is not ready yet");
 
   const rows = await db.getAllAsync<ProductRow>(
-    "SELECT id, name, category, price, cost_price, stock_quantity, created_at, updated_at FROM products ORDER BY name COLLATE NOCASE ASC",
+    `SELECT id, name, category, price, cost_price, stock_quantity, created_at, updated_at
+     FROM products
+     WHERE owner_id = ?
+     ORDER BY name COLLATE NOCASE ASC`,
+    getActiveOwnerId(),
   );
   return rows.map(mapProduct);
 }
@@ -57,8 +62,10 @@ export async function fetchProductsPage(
   const rows = await db.getAllAsync<ProductRow>(
     `SELECT id, name, category, price, cost_price, stock_quantity, created_at, updated_at
      FROM products
+     WHERE owner_id = ?
      ORDER BY name COLLATE NOCASE ASC
      LIMIT ? OFFSET ?`,
+    getActiveOwnerId(),
     limit,
     offset,
   );
@@ -74,8 +81,10 @@ export async function fetchProductSummary(): Promise<ProductSummary> {
             COALESCE(SUM(stock_quantity), 0) as totalUnits,
             COALESCE(SUM(${PRODUCT_STOCK_VALUE_EXPRESSION}), 0) as totalStockValue,
             COALESCE(SUM(CASE WHEN stock_quantity < ? THEN 1 ELSE 0 END), 0) as lowStockCount
-     FROM products`,
+     FROM products
+     WHERE owner_id = ?`,
     LOW_STOCK_THRESHOLD,
+    getActiveOwnerId(),
   );
 
   if (!row) throw new Error("Inventory summary query returned no result");
@@ -87,8 +96,9 @@ export async function createProduct(input: CreateProductInput): Promise<void> {
   if (!db) throw new Error("Database is not ready yet");
 
   await db.runAsync(
-    `INSERT INTO products (name, category, price, cost_price, stock_quantity, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, datetime('now'), datetime('now'))`,
+    `INSERT INTO products (owner_id, name, category, price, cost_price, stock_quantity, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`,
+    getActiveOwnerId(),
     input.name,
     input.category ?? null,
     input.price,
@@ -112,13 +122,14 @@ export async function updateProduct(
          cost_price = ?,
          stock_quantity = COALESCE(?, stock_quantity),
          updated_at = datetime('now')
-     WHERE id = ?`,
+     WHERE id = ? AND owner_id = ?`,
     input.name ?? null,
     input.category ?? null,
     input.price ?? null,
     input.costPrice ?? null,
     input.stockQuantity ?? null,
     id,
+    getActiveOwnerId(),
   );
 }
 
@@ -126,7 +137,11 @@ export async function deleteProduct(id: number): Promise<void> {
   const db = getDatabase();
   if (!db) return;
 
-  await db.runAsync("DELETE FROM products WHERE id = ?", id);
+  await db.runAsync(
+    "DELETE FROM products WHERE id = ? AND owner_id = ?",
+    id,
+    getActiveOwnerId(),
+  );
 }
 
 export async function adjustProductStock(

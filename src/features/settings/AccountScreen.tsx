@@ -1,5 +1,4 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import {
@@ -16,8 +15,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { removeSetting, SETTING_KEYS } from "@/database/helpers/settings";
-import { useBusiness } from "@/features/business/hooks/useBusiness";
+import { logoutSession } from "@/features/auth/session";
 import { useDeleteAllData } from "@/features/settings/hooks/useDeleteAllData";
 import { useTheme } from "@/providers/ThemeProvider";
 import { AppHeader } from "@/shared/components/Header/AppHeader";
@@ -44,10 +42,16 @@ const COPY = {
   en: {
     title: "Account",
     subtitle: "Manage your account and local data",
-    business: "Business",
-    noBusiness: "No business profile",
+    account: "Account",
+    accountId: "Account ID",
+    ownerName: "Owner name",
+    businessName: "Business name",
+    guestMode: "Guest mode",
+    guestModeHint: "You are using this device without an account.",
     currency: "Currency",
     username: "Username",
+    phone: "Phone",
+    operatingLocation: "Operating location",
     pan: "PAN",
     localData: "Your data stays on this device",
     localDataHint:
@@ -63,18 +67,19 @@ const COPY = {
     loggingOut: "Logging out…",
     dangerZone: "Danger zone",
     deleteAll: "Delete all data",
-    deleteHint: "Permanently erase all local account and business data",
-    warningTitle: "Delete all local data?",
+    deleteHint:
+      "Permanently erase only the current owner's local business data",
+    warningTitle: "Delete current owner's local data?",
     warningBody:
-      "This permanently removes your business profile, products and stock, sales, purchases, Udhaaro customers and ledger, pending sync data, and saved sign-in and preferences from this device.",
+      "This permanently removes the current owner's business profile, products and stock, sales, purchases, Udhaaro customers and ledger, and pending sync data from this device. Other owners' data and app preferences are kept. You will be signed out.",
     review: "Review deletion",
     finalTitle: "This cannot be undone",
     finalBody:
-      "Your local database will be erased and you will be signed out. Continue only if you are sure you no longer need this data.",
+      "The current owner's local data will be erased and you will be signed out. App preferences and other owners' data stay on this device. Continue only if you are sure you no longer need this data.",
     continue: "Continue",
     typeTitle: "Type DELETE to confirm",
     typeBody:
-      "Enter DELETE below to permanently erase all data on this device.",
+      "Enter DELETE below to permanently erase the current owner's local data.",
     placeholder: "Type DELETE",
     deleteForever: "Delete permanently",
     cancel: "Cancel",
@@ -85,10 +90,16 @@ const COPY = {
   np: {
     title: "खाता",
     subtitle: "आफ्नो खाता र स्थानीय डेटा व्यवस्थापन गर्नुहोस्",
-    business: "व्यवसाय",
-    noBusiness: "व्यवसाय प्रोफाइल छैन",
+    account: "खाता",
+    accountId: "खाता ID",
+    ownerName: "मालिकको नाम",
+    businessName: "व्यवसायको नाम",
+    guestMode: "अतिथि मोड",
+    guestModeHint: "तपाईं यो उपकरण खाता बिना प्रयोग गर्दै हुनुहुन्छ।",
     currency: "मुद्रा",
     username: "प्रयोगकर्ता नाम",
+    phone: "फोन",
+    operatingLocation: "सञ्चालन स्थान",
     pan: "PAN",
     localData: "तपाईंको डेटा यसै उपकरणमा रहन्छ",
     localDataHint:
@@ -104,17 +115,19 @@ const COPY = {
     loggingOut: "लगआउट हुँदै…",
     dangerZone: "जोखिम क्षेत्र",
     deleteAll: "सबै डेटा मेटाउनुहोस्",
-    deleteHint: "यस उपकरणको सबै खाता र व्यवसाय डेटा स्थायी रूपमा मेटाउनुहोस्",
-    warningTitle: "सबै स्थानीय डेटा मेटाउने?",
+    deleteHint:
+      "हालको मालिकको स्थानीय व्यवसाय डेटा मात्र स्थायी रूपमा मेटाउनुहोस्",
+    warningTitle: "हालको मालिकको स्थानीय डेटा मेटाउने?",
     warningBody:
-      "यसले व्यवसाय प्रोफाइल, उत्पादन तथा स्टक, बिक्री, खरिद, उधारो ग्राहक र लेजर, बाँकी सिंक डेटा, र सुरक्षित लगइन तथा प्राथमिकताहरू यस उपकरणबाट स्थायी रूपमा मेटाउँछ।",
+      "यसले हालको मालिकको व्यवसाय प्रोफाइल, उत्पादन तथा स्टक, बिक्री, खरिद, उधारो ग्राहक र लेजर, र बाँकी सिंक डेटा यस उपकरणबाट स्थायी रूपमा मेटाउँछ। अन्य मालिकहरूको डेटा र एप प्राथमिकताहरू सुरक्षित रहन्छन्। तपाईं लगआउट हुनुहुनेछ।",
     review: "मेटाउने समीक्षा गर्नुहोस्",
     finalTitle: "यो कार्य पूर्ववत् गर्न सकिँदैन",
     finalBody:
-      "तपाईंको स्थानीय डेटाबेस मेटिनेछ र तपाईं लगआउट हुनुहुनेछ। यो डेटा आवश्यक छैन भन्ने निश्चित भएपछि मात्र अगाडि बढ्नुहोस्।",
+      "हालको मालिकको स्थानीय डेटा मेटिनेछ र तपाईं लगआउट हुनुहुनेछ। एप प्राथमिकताहरू र अन्य मालिकहरूको डेटा यसै उपकरणमा रहन्छन्। यो डेटा आवश्यक छैन भन्ने निश्चित भएपछि मात्र अगाडि बढ्नुहोस्।",
     continue: "अगाडि बढ्नुहोस्",
     typeTitle: "पुष्टि गर्न DELETE लेख्नुहोस्",
-    typeBody: "यस उपकरणको सबै डेटा स्थायी रूपमा मेटाउन तल DELETE लेख्नुहोस्।",
+    typeBody:
+      "हालको मालिकको स्थानीय डेटा स्थायी रूपमा मेटाउन तल DELETE लेख्नुहोस्।",
     placeholder: "DELETE लेख्नुहोस्",
     deleteForever: "स्थायी रूपमा मेटाउनुहोस्",
     cancel: "रद्द गर्नुहोस्",
@@ -126,8 +139,6 @@ const COPY = {
 
 export default function AccountScreen() {
   const router = useRouter();
-  const queryClient = useQueryClient();
-  const { data: business } = useBusiness();
   const { isDark } = useTheme();
   const colors = useMemo(
     () => getThemedColors(Colors_SettingsPage, isDark),
@@ -136,10 +147,9 @@ export default function AccountScreen() {
   const styles = useMemo(() => createStyles(colors), [colors]);
   const language = useSettingsStore((state) => state.language);
   const currency = useSettingsStore((state) => state.currency);
-  const pan = useAuthStore((state) => state.pan);
-  const username = useAuthStore((state) => state.username);
-  const logout = useAuthStore((state) => state.logout);
-  const resetSettings = useSettingsStore((state) => state.hydrate);
+  const profile = useAuthStore((state) => state.profile);
+  const isGuest = useAuthStore((state) => state.isGuest);
+  const accountProfile = isGuest ? null : profile;
   const deleteAllData = useDeleteAllData();
   const copy = COPY[language];
 
@@ -169,9 +179,6 @@ export default function AccountScreen() {
       return;
     }
 
-    queryClient.clear();
-    logout();
-    resetSettings("light", "en");
     closeConfirmation();
     router.replace("/(auth)/login");
   };
@@ -182,13 +189,9 @@ export default function AccountScreen() {
     hapticDestructive();
     setLogoutPending(true);
     try {
-      // Do not clear the in-memory session until the guest flag is gone from
-      // disk; otherwise the next launch would sign the user back in as guest.
-      await Promise.all([
-        removeSetting(SETTING_KEYS.authPan),
-        removeSetting(SETTING_KEYS.authUsername),
-        removeSetting(SETTING_KEYS.authGuest),
-      ]);
+      // Clear the persisted session before updating in-memory auth state so a
+      // restart cannot skip the login screen.
+      await logoutSession();
     } catch (cause) {
       logger.error("Failed to clear the local session", cause);
       hapticError();
@@ -199,7 +202,6 @@ export default function AccountScreen() {
     }
 
     setLogoutVisible(false);
-    logout();
     router.replace("/(auth)/login");
   };
 
@@ -226,36 +228,68 @@ export default function AccountScreen() {
         contentContainerStyle={[styles.content, { paddingTop: headerHeight + Spacing.lg }]}
         showsVerticalScrollIndicator={false}>
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>{copy.business}</Text>
+          <Text style={styles.sectionTitle}>{copy.account}</Text>
           <View style={styles.card}>
-            <AccountDetail
-              label={copy.business}
-              value={business?.name ?? copy.noBusiness}
-              styles={styles}
-              colors={colors}
-            />
+            {accountProfile ?
+              <>
+                <AccountDetail
+                  label={copy.accountId}
+                  value={accountProfile.accountId}
+                  styles={styles}
+                  colors={colors}
+                />
+                <AccountDetail
+                  label={copy.ownerName}
+                  value={accountProfile.ownerName}
+                  styles={styles}
+                  colors={colors}
+                />
+                <AccountDetail
+                  label={copy.username}
+                  value={accountProfile.username}
+                  styles={styles}
+                  colors={colors}
+                />
+                <AccountDetail
+                  label={copy.businessName}
+                  value={accountProfile.businessName}
+                  styles={styles}
+                  colors={colors}
+                />
+                <AccountDetail
+                  label={copy.phone}
+                  value={accountProfile.phone}
+                  styles={styles}
+                  colors={colors}
+                />
+                <AccountDetail
+                  label={copy.operatingLocation}
+                  value={accountProfile.operatingLocation}
+                  styles={styles}
+                  colors={colors}
+                />
+                {!!accountProfile.pan && (
+                  <AccountDetail
+                    label={copy.pan}
+                    value={accountProfile.pan}
+                    styles={styles}
+                    colors={colors}
+                  />
+                )}
+              </>
+            : <AccountDetail
+                label={copy.guestMode}
+                value={copy.guestModeHint}
+                styles={styles}
+                colors={colors}
+              />
+            }
             <AccountDetail
               label={copy.currency}
               value={currency}
               styles={styles}
               colors={colors}
             />
-            {!!username && (
-              <AccountDetail
-                label={copy.username}
-                value={username}
-                styles={styles}
-                colors={colors}
-              />
-            )}
-            {!!pan && (
-              <AccountDetail
-                label={copy.pan}
-                value={pan}
-                styles={styles}
-                colors={colors}
-              />
-            )}
             <View style={styles.localNotice}>
               <MaterialCommunityIcons
                 name="cellphone-lock"

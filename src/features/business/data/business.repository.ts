@@ -1,5 +1,6 @@
 import { getDatabase } from "@/database/sqlite";
 import { mapCamelCase } from "@/database/helpers";
+import { getActiveOwnerId } from "@/database/ownership";
 
 import type { Business, CreateBusinessInput } from "../types";
 import type { BusinessType } from "@/shared/constants/businessTypes";
@@ -31,7 +32,12 @@ export async function fetchBusiness(): Promise<Business | null> {
   if (!db) return null;
 
   const row = await db.getFirstAsync<BusinessRow>(
-    "SELECT id, name, type, pan, phone, address, created_at FROM businesses ORDER BY id ASC LIMIT 1",
+    `SELECT id, name, type, pan, phone, address, created_at
+     FROM businesses
+     WHERE owner_id = ?
+     ORDER BY id ASC
+     LIMIT 1`,
+    getActiveOwnerId(),
   );
   if (!row) return null;
 
@@ -47,9 +53,11 @@ export async function createBusiness(
   const db = getDatabase();
   if (!db) throw new Error("Database is not ready yet");
 
+  const ownerId = getActiveOwnerId();
   const result = await db.runAsync(
-    `INSERT INTO businesses (name, type, pan, phone, address, created_at)
-     VALUES (?, ?, ?, ?, ?, datetime('now'))`,
+    `INSERT INTO businesses (owner_id, name, type, pan, phone, address, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, datetime('now'))`,
+    ownerId,
     input.name,
     input.type ?? "retail",
     input.pan ?? null,
@@ -58,8 +66,11 @@ export async function createBusiness(
   );
 
   const row = await db.getFirstAsync<BusinessRow>(
-    "SELECT id, name, type, pan, phone, address, created_at FROM businesses WHERE id = ?",
+    `SELECT id, name, type, pan, phone, address, created_at
+     FROM businesses
+     WHERE id = ? AND owner_id = ?`,
     result.lastInsertRowId,
+    ownerId,
   );
   if (!row) throw new Error("Failed to load created business");
 
@@ -76,7 +87,12 @@ export async function updateBusinessType(
   const db = getDatabase();
   if (!db) throw new Error("Database is not ready yet");
 
-  await db.runAsync("UPDATE businesses SET type = ? WHERE id = ?", type, id);
+  await db.runAsync(
+    "UPDATE businesses SET type = ? WHERE id = ? AND owner_id = ?",
+    type,
+    id,
+    getActiveOwnerId(),
+  );
 }
 
 export async function updateBusiness(
@@ -87,11 +103,14 @@ export async function updateBusiness(
   if (!db) throw new Error("Database is not ready yet");
 
   await db.runAsync(
-    `UPDATE businesses SET name = ?, pan = ?, phone = ?, address = ? WHERE id = ?`,
+    `UPDATE businesses
+     SET name = ?, pan = ?, phone = ?, address = ?
+     WHERE id = ? AND owner_id = ?`,
     input.name ?? "",
     input.pan ?? null,
     input.phone ?? null,
     input.address ?? null,
     id,
+    getActiveOwnerId(),
   );
 }

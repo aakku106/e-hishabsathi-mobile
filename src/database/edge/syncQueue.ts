@@ -3,6 +3,7 @@ import type { SQLiteDatabase } from "expo-sqlite";
 
 import { getDatabase } from "@/database/sqlite";
 import { mapCamelCase } from "@/database/helpers";
+import { getActiveOwnerId } from "@/database/ownership";
 import { generateUuid } from "@/shared/utils/uuid";
 
 import type {
@@ -33,14 +34,16 @@ type SyncQueueRow = {
 export async function enqueueRecord(
   input: EnqueueInput,
   database?: SQLiteDatabase,
+  ownerId = getActiveOwnerId(),
 ): Promise<void> {
   const db = database ?? getDatabase();
   if (!db) throw new Error("Database is not ready yet");
 
   await db.runAsync(
-    `INSERT INTO local_sync_queue (id, client_entry_id, entity_type, payload_json, entry_date)
-     VALUES (?, ?, ?, ?, ?)
-     ON CONFLICT (client_entry_id) DO NOTHING`,
+    `INSERT INTO local_sync_queue (owner_id, id, client_entry_id, entity_type, payload_json, entry_date)
+     VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT (owner_id, client_entry_id) DO NOTHING`,
+    ownerId,
     generateUuid(),
     input.clientEntryId,
     input.entityType,
@@ -55,11 +58,12 @@ export async function fetchQueueEntries(
   const db = getDatabase();
   if (!db) return [];
 
+  const ownerId = getActiveOwnerId();
   const rows = await db.getAllAsync<SyncQueueRow>(
     status
-      ? "SELECT * FROM local_sync_queue WHERE sync_status = ? ORDER BY created_at ASC"
-      : "SELECT * FROM local_sync_queue ORDER BY created_at ASC",
-    ...(status ? [status] : []),
+      ? "SELECT * FROM local_sync_queue WHERE owner_id = ? AND sync_status = ? ORDER BY created_at ASC"
+      : "SELECT * FROM local_sync_queue WHERE owner_id = ? ORDER BY created_at ASC",
+    ...(status ? [ownerId, status] : [ownerId]),
   );
 
   return rows.map((row) =>
@@ -73,12 +77,14 @@ export async function markSyncing(ids: string[]): Promise<void> {
   const db = getDatabase();
   if (!db) return;
 
+  const ownerId = getActiveOwnerId();
   for (const id of ids) {
     await db.runAsync(
       `UPDATE local_sync_queue
        SET sync_status = 'SYNCING', last_attempt_at = datetime('now')
-       WHERE id = ?`,
+       WHERE id = ? AND owner_id = ?`,
       id,
+      ownerId,
     );
   }
 }
@@ -87,10 +93,12 @@ export async function markSynced(ids: string[]): Promise<void> {
   const db = getDatabase();
   if (!db) return;
 
+  const ownerId = getActiveOwnerId();
   for (const id of ids) {
     await db.runAsync(
-      "UPDATE local_sync_queue SET sync_status = 'SYNCED' WHERE id = ?",
+      "UPDATE local_sync_queue SET sync_status = 'SYNCED' WHERE id = ? AND owner_id = ?",
       id,
+      ownerId,
     );
   }
 }
@@ -99,12 +107,14 @@ export async function markFailed(ids: string[]): Promise<void> {
   const db = getDatabase();
   if (!db) return;
 
+  const ownerId = getActiveOwnerId();
   for (const id of ids) {
     await db.runAsync(
       `UPDATE local_sync_queue
        SET sync_status = 'FAILED', retry_count = retry_count + 1, last_attempt_at = datetime('now')
-       WHERE id = ?`,
+       WHERE id = ? AND owner_id = ?`,
       id,
+      ownerId,
     );
   }
 }
@@ -123,8 +133,10 @@ export async function purgeSyncedOlderThan(days = 7): Promise<number> {
   const cutoff = dayjs().subtract(days, "day").format("YYYY-MM-DD");
   const result = await db.runAsync(
     `DELETE FROM local_sync_queue
-     WHERE sync_status = 'SYNCED'
+     WHERE owner_id = ?
+       AND sync_status = 'SYNCED'
        AND entry_date < ?`,
+    getActiveOwnerId(),
     cutoff,
   );
   return result.changes ?? 0;

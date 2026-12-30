@@ -1,10 +1,8 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import dayjs from "dayjs";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  AppState,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -28,7 +26,6 @@ import { BorderWidth, Radius } from "@/shared/constants/radius";
 import { tierBoxShadow } from "@/shared/constants/shadows";
 import { Spacing } from "@/shared/constants/spacing";
 import { FontSize, FontWeight } from "@/shared/constants/typography";
-import { nepalMonthForDate } from "@/shared/utils/date";
 import { useDeviceTier, type DeviceTier } from "@/shared/utils/deviceTier";
 import { formatCurrency } from "@/shared/utils/formatter";
 import { hapticError, hapticSuccess } from "@/shared/utils/haptics";
@@ -78,38 +75,7 @@ export default function PurchaseScreen() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isListening, setIsListening] = useState(false);
   const [headerHeight, setHeaderHeight] = useState(0);
-  const [monthLabel, setMonthLabel] = useState(() => nepalMonthForDate());
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
-
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | null = null;
-
-    const scheduleRefresh = () => {
-      if (timer) clearTimeout(timer);
-      const now = dayjs();
-      const delay = Math.max(
-        1000,
-        now.add(1, "day").startOf("day").diff(now),
-      );
-      timer = setTimeout(() => {
-        setMonthLabel(nepalMonthForDate());
-        scheduleRefresh();
-      }, delay);
-    };
-
-    scheduleRefresh();
-    const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") {
-        setMonthLabel(nepalMonthForDate());
-        scheduleRefresh();
-      }
-    });
-
-    return () => {
-      if (timer) clearTimeout(timer);
-      subscription.remove();
-    };
-  }, []);
 
   const { data: entries = [], isLoading } = usePurchaseEntries();
   const { data: summary } = usePurchaseSummary();
@@ -407,30 +373,26 @@ export default function PurchaseScreen() {
           </View>
 
           <View style={styles.summaryCard}>
-            <SummaryMetric
-              label="TOTAL BUYS"
-              value={String(summary?.entryCount ?? 0)}
-              icon="cart-outline"
-            />
-            <SummaryMetric
-              label="QUANTITY"
-              value={String(summary?.totalQuantity ?? 0)}
-              icon="briefcase-outline"
-            />
-            <SummaryMetric
-              label="TOTAL AMOUNT"
-              value={formatCurrency(summary?.totalAmount ?? 0)}
-              icon="currency-inr"
-              accent
-            />
-            <Text style={styles.monthText}>
-              This Month ({monthLabel}){" "}
-              <MaterialCommunityIcons
-                name="calendar-month-outline"
-                size={18}
-                color={colors.primary}
-              />
-            </Text>
+            <View style={styles.summaryItem}>
+              <Text style={styles.summaryLabel}>{t("Total Buys")}</Text>
+              <Text style={styles.summaryValue}>
+                {summary?.entryCount ?? 0}
+              </Text>
+            </View>
+            <View style={styles.summaryDivider} />
+            <View style={styles.summaryItem}>
+              <Text style={styles.summaryLabel}>{t("Quantity")}</Text>
+              <Text style={styles.summaryValue}>
+                {summary?.totalQuantity ?? 0}
+              </Text>
+            </View>
+            <View style={styles.summaryDivider} />
+            <View style={styles.summaryItem}>
+              <Text style={styles.summaryLabel}>{t("Total Amount")}</Text>
+              <Text style={[styles.summaryValue, { color: colors.primary }]}>
+                {formatCurrency(summary?.totalAmount ?? 0)}
+              </Text>
+            </View>
           </View>
 
           {recentBuys && (
@@ -504,40 +466,6 @@ function PurchaseField({ error, ...props }: PurchaseFieldProps) {
         inputContainerStyle={styles.inputContainer}
       />
       {!!error && <Text style={styles.errorText}>{error}</Text>}
-    </View>
-  );
-}
-
-function SummaryMetric({
-  label,
-  value,
-  icon,
-  accent = false,
-}: {
-  label: string;
-  value: string;
-  icon: keyof typeof MaterialCommunityIcons.glyphMap;
-  accent?: boolean;
-}) {
-  const { isDark } = useTheme();
-  const tier = useDeviceTier();
-  const colors = useMemo(
-    () => getThemedColors(Colors_PurchasesPage, isDark),
-    [isDark],
-  );
-  const styles = useMemo(() => createStyles(colors, tier), [colors, tier]);
-
-  return (
-    <View style={styles.metric}>
-      <Text style={[styles.metricLabel, accent && styles.accentText]}>
-        {label}
-      </Text>
-      <Text style={[styles.metricValue, accent && styles.accentText]}>
-        {value}
-      </Text>
-      <View style={styles.metricIcon}>
-        <MaterialCommunityIcons name={icon} size={22} color={colors.primary} />
-      </View>
     </View>
   );
 }
@@ -774,55 +702,45 @@ function createStyles(colors: typeof Colors_PurchasesPage, tier: DeviceTier) {
     fontWeight: FontWeight.bold,
   },
   summaryCard: {
-    marginTop: Spacing.lg,
-    marginHorizontal: Spacing.md,
-    padding: Spacing.lg,
+    marginTop: Spacing.xl,
+    marginHorizontal: Spacing.lg,
+    flexDirection: "row",
+    alignItems: "center",
     backgroundColor: colors.surface,
     borderRadius: Radius.lg,
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
+    borderWidth: BorderWidth.thin,
+    borderColor: colors.border,
+    paddingVertical: Spacing.lg,
+    paddingHorizontal: Spacing.sm,
     boxShadow: tierBoxShadow(tier, {
-      y: 5,
-      blur: 14,
+      y: 6,
+      blur: 16,
       color: "#0F172A",
-      opacity: 0.04,
+      opacity: 0.05,
     }),
   },
-  metric: {
-    width: "31%",
+  summaryItem: {
+    flex: 1,
     alignItems: "center",
-    borderRightWidth: 1,
-    borderRightColor: colors.border,
+    gap: Spacing.xxs,
   },
-  metricLabel: {
+  summaryLabel: {
     color: colors.textMuted,
-    fontSize: 11,
-    fontWeight: FontWeight.bold,
-    textAlign: "center",
+    fontSize: FontSize.xs,
+    fontWeight: FontWeight.semibold,
+    textTransform: "uppercase",
+    letterSpacing: 0.8,
   },
-  metricValue: {
+  summaryValue: {
     color: colors.textPrimary,
     fontSize: FontSize.xl,
     fontWeight: FontWeight.bold,
-    marginVertical: Spacing.sm,
     textAlign: "center",
   },
-  metricIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: Radius.md,
-    backgroundColor: colors.surfaceAlt,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  accentText: { color: colors.primary },
-  monthText: {
-    width: "100%",
-    textAlign: "center",
-    color: colors.primaryDeep,
-    fontSize: FontSize.md,
-    marginTop: Spacing.lg,
+  summaryDivider: {
+    width: BorderWidth.thin,
+    alignSelf: "stretch",
+    backgroundColor: colors.border,
   },
   listSection: {
     marginTop: Spacing["2xl"],

@@ -1,7 +1,8 @@
 import { useMemo } from "react";
 import { View } from "react-native";
 
-import { Colors_NavBar, Colors_SettingsPage, getThemedColors } from "@/shared/constants/colors";
+import { Colors_SettingsPage, getThemedColors } from "@/shared/constants/colors";
+import { NAV_TABS } from "@/shared/constants/navigationTabs";
 import { BorderWidth, Radius } from "@/shared/constants/radius";
 import { Spacing } from "@/shared/constants/spacing";
 import { useTheme } from "@/providers/ThemeProvider";
@@ -119,7 +120,8 @@ export default function BuyPage() {
   return (
     <SettingsPageShell
       title={t("Buy")}
-      accent={Colors_NavBar.selected.buy}>
+      icon={NAV_TABS.buy.icon}
+      accent={NAV_TABS.buy.accent}>
       <View style={styles.card}>
         <SettingsToggleRow
           label={t("AI assistant")}
@@ -127,7 +129,7 @@ export default function BuyPage() {
           value={aiAssistant.buy}
           onValueChange={handleAiToggle}
           colors={colors}
-          accent={Colors_NavBar.selected.buy}
+          accent={NAV_TABS.buy.accent}
         />
         <View style={styles.rowDivider} />
         <SettingsToggleRow
@@ -136,7 +138,7 @@ export default function BuyPage() {
           value={aiVoiceEntry.buy}
           onValueChange={handleVoiceEntryToggle}
           colors={colors}
-          accent={Colors_NavBar.selected.buy}
+          accent={NAV_TABS.buy.accent}
         />
         <View style={styles.rowDivider} />
         <SettingsToggleRow
@@ -145,12 +147,12 @@ export default function BuyPage() {
           value={recent.buy}
           onValueChange={handleRecentToggle}
           colors={colors}
-          accent={Colors_NavBar.selected.buy}
+          accent={NAV_TABS.buy.accent}
         />
         <PrimaryButton
           title={t("Reset to default")}
           onPress={handleResetToDefault}
-          gradient={["#B45309", "#92400E"]}
+          gradient={[NAV_TABS.buy.accent, NAV_TABS.buy.accentDeep]}
           style={styles.resetButton}
         />
       </View>

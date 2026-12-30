@@ -15,7 +15,11 @@ export default function TabsLayout() {
   const isHydrated = useAuthStore((state) => state.isHydrated);
   const tabSwipeEnabled = useSettingsStore((state) => state.tabSwipeEnabled);
 
-  if (isHydrated && !isAuthenticated) {
+  // Wait for auth hydration before mounting tabs so no screen query can run
+  // under the wrong owner.
+  if (!isHydrated) return null;
+
+  if (!isAuthenticated) {
     return <Redirect href="/(auth)/login" />;
   }
 

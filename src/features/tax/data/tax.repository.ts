@@ -1,4 +1,5 @@
 import { getDatabase } from "@/database/sqlite";
+import { getActiveOwnerId } from "@/database/ownership";
 import { bsMonthDateRange, lastMonths } from "@/shared/utils/date";
 
 import { VAT_RATE, type TaxSummary } from "../types";
@@ -29,11 +30,15 @@ export async function fetchTaxSummary(month: string): Promise<TaxSummary> {
     };
   }
 
+  const ownerId = getActiveOwnerId();
   const sales = await db.getFirstAsync<{
     amount: number;
     count: number;
   }>(
-    "SELECT COALESCE(SUM(amount), 0) as amount, COUNT(*) as count FROM sales_entries WHERE bs_date >= ? AND bs_date < ?",
+    `SELECT COALESCE(SUM(amount), 0) as amount, COUNT(*) as count
+     FROM sales_entries
+     WHERE owner_id = ? AND bs_date >= ? AND bs_date < ?`,
+    ownerId,
     start,
     endExclusive,
   );
@@ -42,7 +47,10 @@ export async function fetchTaxSummary(month: string): Promise<TaxSummary> {
     amount: number;
     count: number;
   }>(
-    "SELECT COALESCE(SUM(amount), 0) as amount, COUNT(*) as count FROM purchase_entries WHERE bs_date >= ? AND bs_date < ?",
+    `SELECT COALESCE(SUM(amount), 0) as amount, COUNT(*) as count
+     FROM purchase_entries
+     WHERE owner_id = ? AND bs_date >= ? AND bs_date < ?`,
+    ownerId,
     start,
     endExclusive,
   );

@@ -5,6 +5,10 @@ type PageColors = {
   primary: string;
   primaryDeep: string;
   primarySoft: string;
+  /** Accent for text on page surfaces; lightened for dark surfaces when set. */
+  primaryText: string;
+  /** Optional dark-surface override for `primaryText`. */
+  primaryTextDark?: string;
   onPrimary: string;
   textPrimary: string;
   textSecondary: string;
@@ -31,6 +35,7 @@ export function getThemedColors<T extends PageColors>(colors: T, isDark: boolean
     textMuted: "#A3A3A3",
     border: "#333333",
     inputBG: "#111111",
+    primaryText: colors.primaryTextDark ?? colors.primaryText,
     primarySoft: "#1A1A1A",
     dangerSoft: "#2A1315",
     dangerBorder: "#7F1D1D",
@@ -38,18 +43,19 @@ export function getThemedColors<T extends PageColors>(colors: T, isDark: boolean
 }
 
 /**
- * Shared green accent for the default header title and floating AI button.
- * The dark variant is lighter so it stays legible on the dark surface.
+ * Shared brand green accent for the default header title and floating AI
+ * button, matching the login and sales palette. The dark variant is a lighter
+ * tint of the same hue so the glass button stays legible on dark surfaces.
  */
 export const Colors_Accent = {
-  light: "#059669",
-  dark: "#34D399",
+  light: "#2F7D68",
+  dark: "#4FA88F",
 } as const;
 
 /** Icon/text color that stays readable on top of `Colors_Accent`. */
 export const Colors_AccentForeground = {
   light: "#FFFFFF",
-  dark: "#052E1B",
+  dark: "#FFFFFF",
 } as const;
 
 export function getAccentColor(isDark: boolean): string {
@@ -77,11 +83,13 @@ const basePage = {
 
 export const Colors_SalesPage: PageColors = {
   ...basePage,
-  background: "#F4FAF7",
-  surfaceAlt: "#E9F7F0",
-  primary: "#10B981",
-  primaryDeep: "#047857",
-  primarySoft: "#D1FAE5",
+  background: "#F4F8F5",
+  surfaceAlt: "#EAF4EF",
+  primary: "#2F7D68",
+  primaryDeep: "#215A4A",
+  primarySoft: "#DCEFE7",
+  primaryText: "#2F7D68",
+  primaryTextDark: "#4FA88F",
 };
 
 export const Colors_PurchasesPage: PageColors = {
@@ -91,6 +99,7 @@ export const Colors_PurchasesPage: PageColors = {
   primary: "#FF5A00",
   primaryDeep: "#FF4D00",
   primarySoft: "#FFE0CC",
+  primaryText: "#FF5A00",
 };
 
 export const Colors_UdharoPage: PageColors = {
@@ -100,6 +109,7 @@ export const Colors_UdharoPage: PageColors = {
   primary: "#F43F5E",
   primaryDeep: "#BE123C",
   primarySoft: "#FECDD3",
+  primaryText: "#F43F5E",
 };
 
 export const Colors_DashboardPage: PageColors & {
@@ -109,15 +119,17 @@ export const Colors_DashboardPage: PageColors & {
   heroBottom: string;
 } = {
   ...basePage,
-  background: "#F6F7FB",
-  surfaceAlt: "#EEF0F6",
-  primary: "#6366F1",
-  primaryDeep: "#4338CA",
-  primarySoft: "#E0E7FF",
-  greenPrimary: "#059669",
+  background: "#F4F8F5",
+  surfaceAlt: "#EAF4EF",
+  primary: "#2F7D68",
+  primaryDeep: "#215A4A",
+  primarySoft: "#DCEFE7",
+  primaryText: "#2F7D68",
+  primaryTextDark: "#4FA88F",
+  greenPrimary: "#2F7D68",
   redPrimary: "#DC2626",
-  heroTop: "#0F172A",
-  heroBottom: "#1E293B",
+  heroTop: "#215A4A",
+  heroBottom: "#3D806C",
 };
 
 export const Colors_SettingsPage: PageColors = {
@@ -127,6 +139,7 @@ export const Colors_SettingsPage: PageColors = {
   primary: "#3B82F6",
   primaryDeep: "#1D4ED8",
   primarySoft: "#DBEAFE",
+  primaryText: "#3B82F6",
 };
 
 export const Colors_AiPage: PageColors = {
@@ -136,6 +149,7 @@ export const Colors_AiPage: PageColors = {
   primary: "#A855F7",
   primaryDeep: "#7E22CE",
   primarySoft: "#EDE9FE",
+  primaryText: "#A855F7",
 };
 
 export const Colors_InventoryPage: PageColors = {
@@ -145,6 +159,7 @@ export const Colors_InventoryPage: PageColors = {
   primary: "#0EA5E9",
   primaryDeep: "#0369A1",
   primarySoft: "#BAE6FD",
+  primaryText: "#0EA5E9",
 };
 
 export const Colors_TaxPage: PageColors = {
@@ -154,14 +169,15 @@ export const Colors_TaxPage: PageColors = {
   primary: "#6366F1",
   primaryDeep: "#4338CA",
   primarySoft: "#E0E7FF",
+  primaryText: "#6366F1",
 };
 
 export const Colors_NavBar = {
   selected: {
-    sales: "#059669",
+    sales: "#2F7D68",
     buy: "#B45309",
     udharo: "#E11D48",
-    dashBoard: "#4F46E5",
+    dashBoard: "#2F7D68",
     settings: "#1D4ED8",
   },
   barBackground: "#FFFFFF",
@@ -170,18 +186,18 @@ export const Colors_NavBar = {
 } as const;
 
 export const Colors_LoginPage = {
-  background: "#F6F7FB",
+  background: "#F4F8F5",
   surface: "#FFFFFF",
-  surfaceAlt: "#EEF2FF",
-  textPrimary: "#0F172A",
-  textSecondary: "#475569",
-  textMuted: "#94A3B8",
-  border: "#E2E8F0",
-  primary: "#4F46E5",
-  primaryDeep: "#3730A3",
-  primarySoft: "#E0E7FF",
+  surfaceAlt: "#EAF4EF",
+  textPrimary: "#102A22",
+  textSecondary: "#3C5A50",
+  textMuted: "#5F7A70",
+  border: "#D7E6DF",
+  primary: "#2F7D68",
+  primaryDeep: "#215A4A",
+  primarySoft: "#DCEFE7",
   onPrimary: "#FFFFFF",
   danger: "#DC2626",
-  heroTop: "#4F46E5",
-  heroBottom: "#7C3AED",
+  heroTop: "#215A4A",
+  heroBottom: "#3D806C",
 } as const;

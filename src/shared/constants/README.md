@@ -4,7 +4,8 @@ This project uses page-specific style constants plus a light/dark/system mode co
 
 ### Where the constants live
 
-- `src/shared/constants/colors.ts` for page color maps, `getThemedColors(colors, isDark)`, and the shared `Colors_Accent` / `getAccentColor(isDark)` tokens used by the floating AI button.
+- `src/shared/constants/colors.ts` for page color maps, `getThemedColors(colors, isDark)` (including the `primaryText` dark-mode foreground token), and the shared `Colors_Accent` / `getAccentColor(isDark)` tokens used by the floating AI button.
+- `src/shared/constants/navigationTabs.ts` for the shared bottom-tab metadata (route names, platform icons with Material and SF Symbol names, accents, soft tints) consumed by the tab bar and Settings → Pages.
 - `src/shared/constants/typography.ts` for font families, font sizes, weights, and page typography presets.
 - `src/shared/constants/spacing.ts` for spacing scale and layout sizes.
 - `src/shared/constants/radius.ts` for border radius and border widths.
@@ -72,6 +73,7 @@ const styles = useMemo(() => createStyles(colors), [colors]);
 - `Colors_TaxPage` and `Typography_TaxPage`
 - `Colors_LoginPage`
 - `Colors_NavBar`
+- `NAV_TABS` (shared tab accents/icons for the tab bar and Settings → Pages)
 - `Colors_Accent` and `Colors_AccentForeground` (shared green for the floating AI button)
 
 If a screen needs a new visual identity, add a new token set in the constants folder first, then wire the screen to that set.

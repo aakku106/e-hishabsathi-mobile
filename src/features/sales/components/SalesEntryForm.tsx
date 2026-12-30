@@ -1,5 +1,6 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { useAudioPlayer, type AudioPlayer } from "expo-audio";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -50,6 +51,28 @@ import {
   CreateSalesEntrySchema,
 } from "../validation";
 import type { SalesEntry } from "../types";
+import {
+  SalesSuccessFeedback,
+  type SalesSuccessFeedbackData,
+} from "./SalesSuccessFeedback";
+
+const SALE_SUCCESS_SOUND = require("@/assets/sounds/sale-success.wav");
+
+/** Best-effort replay of a short UI sound; never blocks or breaks the save. */
+function replaySuccessSound(player: AudioPlayer) {
+  void (async () => {
+    try {
+      await player.seekTo(0);
+    } catch {
+      // Ignore: fall through and try playing from the current position.
+    }
+    try {
+      player.play();
+    } catch {
+      // Audio feedback is a progressive enhancement.
+    }
+  })();
+}
 
 type SpeechRecognitionLike = {
   lang: string;
@@ -183,19 +206,21 @@ export default function SalesEntryForm() {
   const salesStrictInventory = useSettingsStore(
     (state) => state.salesStrictInventory,
   );
+  const salesFeedback = useSettingsStore((state) => state.salesFeedback);
   const recentSales = useSettingsStore((state) => state.recent.sales);
   const aiVoiceEntry = useSettingsStore((state) => state.aiVoiceEntry.sales);
+  const successSoundPlayer = useAudioPlayer(SALE_SUCCESS_SOUND);
+  const [successFeedback, setSuccessFeedback] =
+    useState<SalesSuccessFeedbackData | null>(null);
+  const feedbackIdRef = useRef(0);
+  const handleDismissSuccessFeedback = useCallback((id: number) => {
+    setSuccessFeedback((current) => (current?.id === id ? null : current));
+  }, []);
 
-  const handleExtraDetailSelect = (
-    id: string,
-    selected: DropdownOption | DropdownOption[],
-  ) => {
-    const nextValue = Array.isArray(selected) ? selected[0] : selected;
+  const handleExtraDetailSelect = (id: string, selected: DropdownOption) => {
     setProducts((prev) =>
       prev.map((p) =>
-        p.id === id ?
-          { ...p, extraDetail: nextValue ?? null, extraValue: "" }
-        : p,
+        p.id === id ? { ...p, extraDetail: selected, extraValue: "" } : p,
       ),
     );
   };
@@ -388,19 +413,36 @@ export default function SalesEntryForm() {
       return;
     }
 
+    const savedTotal = validated.reduce((sum, item) => sum + item.amount, 0);
+    const savedPaymentType = paymentType;
+    const savedCustomer =
+      savedPaymentType === "udharo" ? customer.trim() : null;
+
     createSale.mutate(
       {
         items: validated.map((data, index) => ({
           ...data,
           productId: products[index]?.productId ?? null,
         })),
-        customer: paymentType === "udharo" ? customer.trim() : null,
-        paymentType,
+        customer: savedCustomer,
+        paymentType: savedPaymentType,
         requireInventory: salesStrictInventory,
       },
       {
         onSuccess: () => {
           hapticSuccess();
+          if (salesFeedback.sound) {
+            replaySuccessSound(successSoundPlayer);
+          }
+          if (salesFeedback.visual) {
+            feedbackIdRef.current += 1;
+            setSuccessFeedback({
+              id: feedbackIdRef.current,
+              total: savedTotal,
+              paymentType: savedPaymentType,
+              customer: savedCustomer,
+            });
+          }
           handleReset();
         },
         onError: hapticError,
@@ -613,13 +655,9 @@ export default function SalesEntryForm() {
                           handleExtraDetailSelect(p.id, selected)
                         }
                         bgColor={colors.inputBG}
-                        textColor={colors.textPrimary}
-                        dropdownBgColor={colors.surface}
-                        dropdownTextColor={colors.textPrimary}
                         borderColor={colors.border}
+                        accentColor={colors.primary}
                         buttonStyle={styles.dropdownButton}
-                        textStyle={styles.dropdownText}
-                        dropdownListStyle={styles.dropdownList}
                       />
                     </View>
                   </View>
@@ -894,6 +932,11 @@ export default function SalesEntryForm() {
         )}
       </ScrollView>
 
+      <SalesSuccessFeedback
+        feedback={successFeedback}
+        onDismiss={handleDismissSuccessFeedback}
+      />
+
       <AIAssistant page="sales" />
     </SafeAreaView>
   );
@@ -1138,17 +1181,6 @@ function createStyles(colors: typeof Colors_SalesPage, tier: DeviceTier) {
     paddingHorizontal: Spacing.lg,
   },
 
-  dropdownText: {
-    fontSize: FontSize.md,
-    fontWeight: FontWeight.medium,
-  },
-
-  dropdownList: {
-    borderRadius: Radius.lg,
-    borderWidth: BorderWidth.base,
-    borderColor: colors.border,
-  },
-
   extraSection: {
     marginBottom: Spacing.md,
     padding: Spacing.md,
@@ -1342,7 +1374,7 @@ function createStyles(colors: typeof Colors_SalesPage, tier: DeviceTier) {
   },
 
   resetText: {
-    color: colors.primary,
+    color: colors.primaryText,
     fontSize: FontSize.md,
     fontWeight: FontWeight.bold,
   },
