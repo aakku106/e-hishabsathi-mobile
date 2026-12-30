@@ -63,6 +63,7 @@ const translations: Record<string, string> = {
   "Show recent sales|हालका बिक्रीहरू देखाउनुहोस्": "Show recent sales",
   "Show the recent sales list on this page|यो पृष्ठमा हालका बिक्रीहरूको सूची देखाउनुहोस्": "Show the recent sales list on this page",
   "Sale saved|बिक्री सुरक्षित भयो": "Sale saved",
+  "Udharo sale saved|उधारो बिक्री सुरक्षित भयो": "Udharo sale saved",
   "Sound feedback|ध्वनि प्रतिक्रिया": "Sound feedback",
   "Play a sound after a sale is saved|बिक्री सुरक्षित भएपछि ध्वनि बजाउनुहोस्": "Play a sound after a sale is saved",
   "Visual feedback|दृश्य प्रतिक्रिया": "Visual feedback",

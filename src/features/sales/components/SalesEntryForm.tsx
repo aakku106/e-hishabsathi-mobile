@@ -414,6 +414,9 @@ export default function SalesEntryForm() {
     }
 
     const savedTotal = validated.reduce((sum, item) => sum + item.amount, 0);
+    const savedPaymentType = paymentType;
+    const savedCustomer =
+      savedPaymentType === "udharo" ? customer.trim() : null;
 
     createSale.mutate(
       {
@@ -421,8 +424,8 @@ export default function SalesEntryForm() {
           ...data,
           productId: products[index]?.productId ?? null,
         })),
-        customer: paymentType === "udharo" ? customer.trim() : null,
-        paymentType,
+        customer: savedCustomer,
+        paymentType: savedPaymentType,
         requireInventory: salesStrictInventory,
       },
       {
@@ -436,6 +439,8 @@ export default function SalesEntryForm() {
             setSuccessFeedback({
               id: feedbackIdRef.current,
               total: savedTotal,
+              paymentType: savedPaymentType,
+              customer: savedCustomer,
             });
           }
           handleReset();

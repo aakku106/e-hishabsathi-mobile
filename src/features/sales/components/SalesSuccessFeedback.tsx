@@ -14,6 +14,7 @@ import Animated, {
 
 import { useTheme } from "@/providers/ThemeProvider";
 import { Colors_SalesPage, getThemedColors } from "@/shared/constants/colors";
+import { NAV_TABS } from "@/shared/constants/navigationTabs";
 import { BorderWidth, Radius } from "@/shared/constants/radius";
 import { tierBoxShadow, withAlpha } from "@/shared/constants/shadows";
 import { Spacing } from "@/shared/constants/spacing";
@@ -26,6 +27,8 @@ export type SalesSuccessFeedbackData = {
   /** Incrementing id so a second sale replays the animation. */
   id: number;
   total: number;
+  paymentType: "cash" | "udharo";
+  customer: string | null;
 };
 
 type SalesSuccessFeedbackProps = {
@@ -56,9 +59,12 @@ export function SalesSuccessFeedback({
     () => getThemedColors(Colors_SalesPage, isDark),
     [isDark],
   );
+  const isUdharo = feedback?.paymentType === "udharo";
+  const accent = isUdharo ? NAV_TABS.udharo.accent : colors.primary;
+  const accentDeep = isUdharo ? NAV_TABS.udharo.accentDeep : colors.primaryDeep;
   const styles = useMemo(
-    () => createStyles(colors, isDark, tier),
-    [colors, isDark, tier],
+    () => createStyles(colors, isDark, tier, accent, accentDeep),
+    [accent, accentDeep, colors, isDark, tier],
   );
 
   const appear = useSharedValue(0);
@@ -103,20 +109,28 @@ export function SalesSuccessFeedback({
     return () => clearTimeout(timer);
   }, [appear, feedbackId, onDismiss, opacity, reduceMotion]);
 
-  const animatedStyle = useAnimatedStyle(() => {
-    const progress = appear.get();
-    return {
-      opacity: opacity.get(),
-      transform: [
-        { translateY: reduceMotion ? 0 : (1 - progress) * 12 },
-        { scale: reduceMotion ? 1 : 0.94 + progress * 0.06 },
-      ],
-    };
-  });
+  const animatedStyle = useAnimatedStyle(
+    () => {
+      const progress = appear.get();
+      return {
+        opacity: opacity.get(),
+        transform:
+          isUdharo ?
+            [{ translateX: reduceMotion ? 0 : (1 - progress) * 28 }]
+          : [
+              { translateY: reduceMotion ? 0 : (1 - progress) * 12 },
+              { scale: reduceMotion ? 1 : 0.94 + progress * 0.06 },
+            ],
+      };
+    },
+    [isUdharo, reduceMotion],
+  );
 
   if (!feedback) return null;
 
   const amount = formatCurrency(feedback.total);
+  const title = isUdharo ? t("Udharo sale saved") : t("Sale saved");
+  const detail = feedback.customer ? `${feedback.customer} · ${amount}` : amount;
 
   return (
     <View style={styles.overlay}>
@@ -124,13 +138,19 @@ export function SalesSuccessFeedback({
         style={[styles.card, animatedStyle]}
         accessibilityRole="alert"
         accessibilityLiveRegion="polite"
-        accessibilityLabel={`${t("Sale saved")}, ${amount}`}>
+        accessibilityLabel={`${title}, ${detail}`}>
         <View style={styles.iconWrap}>
-          <MaterialCommunityIcons name="check" size={24} color="#FFFFFF" />
+          <MaterialCommunityIcons
+            name={isUdharo ? "account-clock-outline" : "check"}
+            size={24}
+            color="#FFFFFF"
+          />
         </View>
         <View style={styles.textWrap}>
-          <Text style={styles.title}>{t("Sale saved")}</Text>
-          <Text style={styles.amount}>{amount}</Text>
+          <Text style={styles.title}>{title}</Text>
+          <Text style={styles.amount} numberOfLines={1}>
+            {detail}
+          </Text>
         </View>
       </Animated.View>
     </View>
@@ -141,6 +161,8 @@ function createStyles(
   colors: typeof Colors_SalesPage,
   isDark: boolean,
   tier: DeviceTier,
+  accent: string,
+  accentDeep: string,
 ) {
   return StyleSheet.create({
     overlay: {
@@ -164,12 +186,12 @@ function createStyles(
       paddingHorizontal: Spacing.lg,
       borderRadius: Radius.xl,
       borderWidth: BorderWidth.thin,
-      borderColor: withAlpha(colors.primary, isDark ? 0.35 : 0.22),
+      borderColor: withAlpha(accent, isDark ? 0.35 : 0.22),
       backgroundColor: colors.surface,
       boxShadow: tierBoxShadow(tier, {
         y: 10,
         blur: 24,
-        color: colors.primaryDeep,
+        color: accentDeep,
         opacity: 0.22,
       }),
     },
@@ -179,7 +201,7 @@ function createStyles(
       borderRadius: Radius.pill,
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: colors.primary,
+      backgroundColor: accent,
     },
     textWrap: {
       flexShrink: 1,
@@ -191,7 +213,7 @@ function createStyles(
       fontWeight: FontWeight.bold,
     },
     amount: {
-      color: colors.primary,
+      color: accent,
       fontSize: FontSize.md,
       fontWeight: FontWeight.semibold,
     },
