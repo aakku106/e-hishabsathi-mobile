@@ -250,13 +250,22 @@ async function renameCollidingGuestCustomers(
       rename.id,
       GUEST_OWNER_ID,
     );
+    await txn.runAsync(
+      `UPDATE udharo_entries
+       SET name = ?
+       WHERE customer_id = ? AND owner_id = ?`,
+      rename.nextName,
+      rename.id,
+      GUEST_OWNER_ID,
+    );
   }
 }
 
 /**
  * Moves every guest-owned business row to the target account in one
  * transaction. Colliding product/customer names rename only the imported
- * guest record; IDs, links, stock, balances, timestamps, and app settings stay
+ * guest record, and linked guest udharo entries follow their customer's new
+ * name; IDs, links, stock, balances, timestamps, and app settings stay
  * untouched. Repeated calls become no-ops after the first successful move.
  */
 export async function importGuestDataToAccount(

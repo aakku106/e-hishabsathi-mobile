@@ -805,7 +805,7 @@ test("importGuestDataToAccount preserves data, renames only colliding guests, ke
     ),
   ).toEqual({
     id: 120,
-    name: "RAM",
+    name: "RAM (guest) 2",
     amount: 10,
     due_date: null,
     status: "on_track",
@@ -951,6 +951,118 @@ test("importGuestDataToAccount preserves data, renames only colliding guests, ke
   const afterFirstImport = await snapshotAllTables(activeAdapter);
   await guestImport.importGuestDataToAccount("account-a");
   expect(await snapshotAllTables(activeAdapter)).toEqual(afterFirstImport);
+});
+
+test("renaming a guest udharo customer updates its guest entries as seen by fetchUdharoEntries", async () => {
+  await freshDatabase();
+  await seedMinimalOwner(
+    activeAdapter,
+    minimalAccountOptions({
+      productName: "Account Item",
+      customerName: "Ramesh",
+      saleUuid: "acc-sale",
+      purchaseUuid: "acc-pur",
+      queueEntryId: "acc-queue",
+    }),
+  );
+  await seedMinimalOwner(
+    activeAdapter,
+    minimalGuestOptions({
+      productName: "Guest Item",
+      customerName: "ramesh",
+      saleUuid: "guest-sale",
+      purchaseUuid: "guest-pur",
+      queueEntryId: "guest-queue",
+    }),
+  );
+  await activeAdapter.runAsync(
+    "UPDATE local_udaaro_customers SET phone_number = ? WHERE id = ?",
+    "9800000123",
+    "cust-g",
+  );
+  await activeAdapter.runAsync(
+    `INSERT INTO local_udaaro_customers
+       (id, owner_id, full_name, phone_number, address, created_at)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    "cust-g-sita",
+    "guest",
+    "Sita",
+    null,
+    null,
+    "2025-01-01 00:00:00",
+  );
+  await activeAdapter.runAsync(
+    `INSERT INTO udharo_entries
+       (id, owner_id, name, amount, due_date, status, customer_id, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    121,
+    "guest",
+    "Old display label",
+    25,
+    "2025-02-01",
+    "paid",
+    "cust-g",
+    "2025-01-04 00:00:00",
+  );
+  await activeAdapter.runAsync(
+    `INSERT INTO udharo_entries
+       (id, owner_id, name, amount, due_date, status, customer_id, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    123,
+    "guest",
+    "Sita",
+    7,
+    null,
+    "on_track",
+    "cust-g-sita",
+    "2025-01-04 00:00:00",
+  );
+
+  await guestImport.importGuestDataToAccount("account-a");
+
+  ownership.setActiveOwnerId("account-a");
+  expect(await udharoRepo.fetchUdharoEntries()).toEqual([
+    {
+      id: 220,
+      name: "Ramesh",
+      amount: 10,
+      dueDate: null,
+      status: "on_track",
+      customerId: "cust-a",
+      createdAt: "2025-01-04 00:00:00",
+      phoneNumber: null,
+    },
+    {
+      id: 123,
+      name: "Sita",
+      amount: 7,
+      dueDate: null,
+      status: "on_track",
+      customerId: "cust-g-sita",
+      createdAt: "2025-01-04 00:00:00",
+      phoneNumber: null,
+    },
+    {
+      id: 121,
+      name: "ramesh (guest)",
+      amount: 25,
+      dueDate: "2025-02-01",
+      status: "paid",
+      customerId: "cust-g",
+      createdAt: "2025-01-04 00:00:00",
+      phoneNumber: "9800000123",
+    },
+    {
+      id: 120,
+      name: "ramesh (guest)",
+      amount: 10,
+      dueDate: null,
+      status: "on_track",
+      customerId: "cust-g",
+      createdAt: "2025-01-04 00:00:00",
+      phoneNumber: "9800000123",
+    },
+  ]);
 });
 
 test("importGuestDataToAccount rejects before updating anything on sales, purchase, and sync-queue collisions", async () => {
