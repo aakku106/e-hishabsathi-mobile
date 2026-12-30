@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/images/e-hishab-sathi-logo-full.jpeg" alt="e-HishabSathi logo" width="360" />
+</p>
+
 # e-HishabSathi Mobile Frontend
 
 Frontend for the e-HishabSathi mobile app, built with React Native and Expo.
