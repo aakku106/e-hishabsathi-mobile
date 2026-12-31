@@ -55,7 +55,7 @@ export async function fetchSalesEntries(): Promise<SalesEntry[]> {
      FROM sales_entries
      WHERE owner_id = ?
      ORDER BY sold_at DESC, id DESC
-     LIMIT 100`,
+     LIMIT 10`,
     getActiveOwnerId(),
   );
 

@@ -56,7 +56,7 @@ export async function fetchUdharoEntries(): Promise<UdharoEntry[]> {
      LEFT JOIN local_udaaro_customers c
        ON c.id = u.customer_id AND c.owner_id = u.owner_id
      WHERE u.owner_id = ?
-     ORDER BY u.created_at DESC, u.id DESC LIMIT 100`,
+     ORDER BY u.created_at DESC, u.id DESC LIMIT 10`,
     getActiveOwnerId(),
   );
 

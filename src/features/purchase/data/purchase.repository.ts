@@ -37,7 +37,7 @@ export async function fetchPurchaseEntries(): Promise<PurchaseEntry[]> {
      FROM purchase_entries
      WHERE owner_id = ?
      ORDER BY purchased_at DESC, id DESC
-     LIMIT 100`,
+     LIMIT 10`,
     getActiveOwnerId(),
   );
 
