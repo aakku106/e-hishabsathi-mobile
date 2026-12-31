@@ -16,7 +16,14 @@ mock.module("expo-sqlite", () => ({
 mock.module("expo-crypto", () => ({
   randomUUID: () => `uuid-${String(++uuidCounter).padStart(6, "0")}`,
 }));
-mock.module("react-native", () => ({ Platform: { OS: "ios" } }));
+// Bun shares module mocks across test files; keep react-native's export shape complete.
+mock.module("react-native", () => ({
+  Platform: { OS: "ios" },
+  AccessibilityInfo: {
+    isReduceTransparencyEnabled: async () => false,
+    addEventListener: () => {},
+  },
+}));
 mock.module("expo-constants", () => ({
   default: { expoConfig: { name: "E-HishabSathi", version: "test" } },
 }));

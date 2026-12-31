@@ -53,7 +53,7 @@ Current version: `0.0.1-alpha.1`
 - Read `src/shared/constants/README.md` before changing colors, spacing, radius, typography, or page token sets.
 - Read `doc/guide0.0.1-alpha.1.md` before changing architecture, folder responsibilities, or data flow.
 - Keep route files thin and let features own the business logic.
-- Run `bun run lint` and `bunx tsc --noEmit` before finishing. There is no test script yet.
+- Run `bun run lint`, `bunx tsc --noEmit`, and `bun run test` before finishing.
 - Web is used for testing: run one dev server and keep one browser tab open because expo-sqlite uses an exclusive OPFS handle.
 
 ## Run locally
