@@ -2,6 +2,7 @@ export type SalesEntry = {
   id: number;
   product: string;
   productId: number | null;
+  batchId: number | null;
   quantity: number;
   price: number;
   amount: number;
@@ -18,6 +19,9 @@ export type SalesEntry = {
 export type CreateSalesEntryInput = {
   product: string;
   productId?: number | null;
+  /** Batch being sold. Required by the batch picker; legacy callers are
+   * resolved to the oldest in-stock batch for compatibility. */
+  batchId?: number | null;
   quantity: number;
   price: number;
   amount: number;
@@ -35,8 +39,8 @@ export type CreateSalesBatchInput = {
   paymentType?: "cash" | "udharo";
   dueDate?: string | null;
   /**
-   * When true, every line must match an existing inventory product; unknown
-   * names throw instead of creating a product. Mirrors the Sales page setting.
+   * When true, every line must match an in-stock batch; unknown names throw
+   * instead of recording a free-text sale. Mirrors the Sales page setting.
    */
   requireInventory?: boolean;
 };

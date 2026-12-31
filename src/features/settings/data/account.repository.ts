@@ -3,12 +3,15 @@ import { getDatabase } from "@/database/sqlite";
 import { getActiveOwnerId } from "@/database/ownership";
 
 const ACCOUNT_DATA_TABLES = [
+  "batch_audit_log",
   "local_udaaro_ledger",
   "local_udaaro_backup_log",
   "local_sync_queue",
   "udharo_entries",
   "sales_entries",
   "purchase_entries",
+  "stock_batches",
+  "stock_deliveries",
   "products",
   "local_udaaro_customers",
   "businesses",

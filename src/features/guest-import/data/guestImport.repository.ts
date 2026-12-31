@@ -23,6 +23,9 @@ export const EMPTY_GUEST_DATA_COUNTS: GuestDataCounts = {
 const GUEST_IMPORT_TABLES = [
   "sales_entries",
   "purchase_entries",
+  "stock_batches",
+  "stock_deliveries",
+  "batch_audit_log",
   "products",
   "udharo_entries",
   "local_udaaro_customers",
@@ -184,6 +187,25 @@ function planGuestNameRenames(
   return renames;
 }
 
+type BatchIdentityRow = {
+  product_id?: number;
+  name: string;
+  category: string | null;
+  supplier: string | null;
+  cost_price: number | null;
+};
+
+function batchIdentityKey(row: BatchIdentityRow): string {
+  const normalize = (value: string | null | undefined) =>
+    (value ?? "").trim().toLowerCase();
+  return JSON.stringify([
+    normalize(row.name),
+    normalize(row.category),
+    normalize(row.supplier),
+    row.cost_price === null ? null : Number(row.cost_price),
+  ]);
+}
+
 async function renameCollidingGuestProducts(
   txn: SQLiteDatabase,
   targetAccountId: string,
@@ -197,20 +219,68 @@ async function renameCollidingGuestProducts(
   );
   if (guestRows.length === 0) return;
 
+  const accountBatches = await txn.getAllAsync<BatchIdentityRow>(
+    `SELECT name, category, supplier, cost_price
+     FROM stock_batches
+     WHERE owner_id = ?`,
+    targetAccountId,
+  );
+  if (accountBatches.length === 0) return;
+
+  const accountBatchKeys = new Set(accountBatches.map(batchIdentityKey));
+  const guestBatches = await txn.getAllAsync<
+    BatchIdentityRow & { product_id: number }
+  >(
+    `SELECT product_id, name, category, supplier, cost_price
+     FROM stock_batches
+     WHERE owner_id = ?`,
+    GUEST_OWNER_ID,
+  );
+  const collidingProductIds = new Set<number>();
+  for (const batch of guestBatches) {
+    if (accountBatchKeys.has(batchIdentityKey(batch))) {
+      collidingProductIds.add(batch.product_id);
+    }
+  }
+  if (collidingProductIds.size === 0) return;
+
   const accountRows = await txn.getAllAsync<{ name: string }>(
     "SELECT name FROM products WHERE owner_id = ?",
     targetAccountId,
   );
-  const renames = planGuestNameRenames(
-    guestRows,
-    accountRows.map((row) => row.name),
-  );
+  const reservedNames = new Set<string>();
+  for (const row of accountRows) {
+    reservedNames.add(row.name.toLowerCase());
+  }
+  for (const row of guestRows) {
+    if (!collidingProductIds.has(row.id)) {
+      reservedNames.add(row.name.toLowerCase());
+    }
+  }
 
-  for (const rename of renames) {
+  for (const row of guestRows) {
+    if (!collidingProductIds.has(row.id)) continue;
+    const baseName = `${row.name} (guest)`;
+    let nextName = baseName;
+    if (reservedNames.has(nextName.toLowerCase())) {
+      let suffix = 2;
+      while (reservedNames.has(`${baseName} ${suffix}`.toLowerCase())) {
+        suffix += 1;
+      }
+      nextName = `${baseName} ${suffix}`;
+    }
+    reservedNames.add(nextName.toLowerCase());
+
     await txn.runAsync(
       "UPDATE products SET name = ? WHERE id = ? AND owner_id = ?",
-      rename.nextName,
-      rename.id,
+      nextName,
+      row.id,
+      GUEST_OWNER_ID,
+    );
+    await txn.runAsync(
+      "UPDATE stock_batches SET name = ? WHERE product_id = ? AND owner_id = ?",
+      nextName,
+      row.id,
       GUEST_OWNER_ID,
     );
   }

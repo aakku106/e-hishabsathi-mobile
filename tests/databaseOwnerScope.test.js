@@ -43,6 +43,9 @@ const inventoryRepo = await import(
 const purchaseRepo = await import(
   "../src/features/purchase/data/purchase.repository.ts"
 );
+const stockRepo = await import(
+  "../src/features/stock/data/stock.repository.ts"
+);
 const salesRepo = await import(
   "../src/features/sales/data/sales.repository.ts"
 );
@@ -66,6 +69,9 @@ const formatter = await import("../src/shared/utils/formatter.ts");
 const OWNER_TABLES = [
   "sales_entries",
   "purchase_entries",
+  "stock_batches",
+  "stock_deliveries",
+  "batch_audit_log",
   "udharo_entries",
   "products",
   "local_udaaro_customers",
@@ -137,6 +143,7 @@ async function seedOwnerDataset(ownerId, label, phone) {
     items: [
       {
         product: productName,
+        productId: product.id,
         quantity: 1,
         price: 150,
         amount: 150,
@@ -285,176 +292,194 @@ afterEach(async () => {
   ownership.resetActiveOwnerId();
 });
 
-test("migration v8 -> v9 preserves every row and adds owner-scoped constraints", async () => {
+test("v10 clean reset wipes legacy data, creates the batch schema, and enforces owner/stock constraints", async () => {
   const adapter = createSqliteTestAdapter();
   try {
-    for (const migration of schema.MIGRATIONS.filter(
-      (entry) => entry.version <= 8,
-    )) {
-      await adapter.execAsync(migration.sql);
-    }
-    await adapter.execAsync("PRAGMA user_version = 8;");
-
-    await adapter.runAsync(
-      `INSERT INTO businesses (id, name, type, pan, phone, address, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      7,
-      "Old Store",
-      "wholesale",
-      "123456789",
-      "9800000000",
-      "Kathmandu",
-      "2025-01-01 08:00:00",
-    );
-    await adapter.runAsync(
-      `INSERT INTO products (id, name, category, price, cost_price, stock_quantity, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      10,
-      "Sugar",
-      "Grocery",
-      120,
-      90,
-      12,
-      "2025-01-01 00:00:00",
-      "2025-01-02 00:00:00",
-    );
-    await adapter.runAsync(
-      `INSERT INTO sales_entries
-         (id, product, quantity, price, amount, customer, cost_price, sold_at,
-          extra_detail, extra_value, color, client_uuid, product_id,
-          client_batch_id, bs_date)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      20,
-      "Sugar",
-      2,
-      120,
-      240,
-      "Ram",
-      90,
-      "2025-02-01 10:00:00",
-      "Bag",
-      2,
-      "red",
-      "sale-1",
-      10,
-      "batch-1",
-      "2081-10-18",
-    );
-    await adapter.runAsync(
-      `INSERT INTO purchase_entries
-         (id, product, quantity, price, amount, client_uuid, purchased_at,
-          product_id, bs_date)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      30,
-      "Sugar",
-      5,
-      90,
-      450,
-      "purchase-1",
-      "2025-01-15 09:00:00",
-      10,
-      "2081-10-02",
-    );
-    await adapter.runAsync(
-      `INSERT INTO local_udaaro_customers (id, full_name, phone_number, address, created_at)
-       VALUES (?, ?, ?, ?, ?)`,
-      "cust-1",
-      "Ram",
-      "9800000000",
-      "Kathmandu",
-      "2025-01-10 00:00:00",
-    );
-    await adapter.runAsync(
-      `INSERT INTO udharo_entries
-         (id, name, amount, due_date, status, created_at, customer_id, client_batch_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      40,
-      "Ram",
-      240,
-      "2025-03-01",
-      "on_track",
-      "2025-02-01 10:00:00",
-      "cust-1",
-      "batch-1",
-    );
-    await adapter.runAsync(
-      `INSERT INTO local_udaaro_ledger
-         (id, customer_id, transaction_type, amount, transaction_date, notes,
-          is_cleared, created_at, udharo_entry_id, bs_date)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      "ledger-1",
-      "cust-1",
-      "CREDIT_GIVEN",
-      240,
-      "2025-02-01",
-      "Credit sale",
-      0,
-      "2025-02-01 10:00:00",
-      40,
-      "2081-10-18",
-    );
-    await adapter.runAsync(
-      `INSERT INTO local_udaaro_backup_log
-         (id, backup_at, record_count, status, remote_ref, created_at)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      "backup-1",
-      "2025-02-02 00:00:00",
-      5,
-      "UPLOADED",
-      "remote-1",
-      "2025-02-02 00:01:00",
-    );
-    await adapter.runAsync(
-      `INSERT INTO local_sync_queue
-         (id, client_entry_id, entity_type, payload_json, sync_status, retry_count,
-          entry_date, last_attempt_at, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      "queue-1",
-      "sale-1",
-      "BATCH_SALE_ITEM",
-      '{"product":"Sugar"}',
-      "SYNCED",
-      1,
-      "2025-02-01",
-      "2025-02-01 11:00:00",
-      "2025-02-01 10:01:00",
-    );
-    await adapter.runAsync(
-      "INSERT INTO app_settings (key, value) VALUES (?, ?)",
-      "settings.language",
-      "ne",
-    );
-
-    const before = {};
-    for (const table of OWNER_TABLES) {
-      before[table] = await adapter.getAllAsync(
-        `SELECT * FROM ${table} ORDER BY 1`,
+    await adapter.execAsync(`
+      CREATE TABLE app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      CREATE TABLE businesses (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        type TEXT NOT NULL DEFAULT 'retail',
+        pan TEXT,
+        phone TEXT,
+        address TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
       );
-      expect(before[table].length).toBeGreaterThan(0);
-    }
-    const settingsBefore = await adapter.getAllAsync(
-      "SELECT * FROM app_settings ORDER BY key",
-    );
+      CREATE TABLE products (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        category TEXT,
+        price REAL NOT NULL DEFAULT 0,
+        cost_price REAL,
+        stock_quantity INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE TABLE local_udaaro_customers (
+        id TEXT PRIMARY KEY,
+        full_name TEXT NOT NULL,
+        phone_number TEXT,
+        address TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE TABLE udharo_entries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        amount REAL NOT NULL DEFAULT 0,
+        due_date TEXT,
+        status TEXT NOT NULL DEFAULT 'on_track',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        customer_id TEXT REFERENCES local_udaaro_customers (id) ON DELETE SET NULL,
+        client_batch_id TEXT
+      );
+      CREATE TABLE local_udaaro_ledger (
+        id TEXT PRIMARY KEY,
+        customer_id TEXT NOT NULL REFERENCES local_udaaro_customers (id) ON DELETE CASCADE,
+        transaction_type TEXT NOT NULL,
+        amount REAL NOT NULL,
+        transaction_date TEXT NOT NULL,
+        notes TEXT,
+        is_cleared INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        udharo_entry_id INTEGER REFERENCES udharo_entries (id) ON DELETE SET NULL,
+        bs_date TEXT
+      );
+      CREATE TABLE sales_entries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        product TEXT NOT NULL,
+        quantity INTEGER NOT NULL DEFAULT 1,
+        price REAL NOT NULL DEFAULT 0,
+        amount REAL NOT NULL DEFAULT 0,
+        customer TEXT,
+        cost_price REAL,
+        sold_at TEXT NOT NULL DEFAULT (datetime('now')),
+        extra_detail TEXT,
+        extra_value TEXT,
+        color TEXT,
+        client_uuid TEXT,
+        product_id INTEGER REFERENCES products (id) ON DELETE SET NULL,
+        client_batch_id TEXT,
+        bs_date TEXT
+      );
+      CREATE TABLE purchase_entries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        product TEXT NOT NULL,
+        quantity INTEGER NOT NULL DEFAULT 1,
+        price REAL NOT NULL DEFAULT 0,
+        amount REAL NOT NULL DEFAULT 0,
+        purchased_at TEXT NOT NULL DEFAULT (datetime('now')),
+        client_uuid TEXT,
+        product_id INTEGER REFERENCES products (id) ON DELETE SET NULL,
+        bs_date TEXT
+      );
+      CREATE TABLE local_sync_queue (
+        id TEXT PRIMARY KEY,
+        client_entry_id TEXT NOT NULL,
+        entity_type TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        sync_status TEXT NOT NULL DEFAULT 'NOT_SYNCED',
+        retry_count INTEGER NOT NULL DEFAULT 0,
+        entry_date TEXT NOT NULL,
+        last_attempt_at TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE TABLE local_udaaro_backup_log (
+        id TEXT PRIMARY KEY,
+        backup_at TEXT NOT NULL,
+        record_count INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'PENDING',
+        remote_ref TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE INDEX idx_sales_entries_client_uuid ON sales_entries (client_uuid);
+
+      INSERT INTO app_settings (key, value) VALUES ('auth.session', 'legacy');
+      INSERT INTO businesses (id, name, pan) VALUES (7, 'Old Store', '123');
+      INSERT INTO products (id, name, category, price, cost_price, stock_quantity)
+        VALUES (10, 'Sugar', 'Grocery', 120, 90, 12);
+      INSERT INTO local_udaaro_customers (id, full_name) VALUES ('cust-1', 'Ram');
+      INSERT INTO udharo_entries (id, name, amount, customer_id, client_batch_id)
+        VALUES (40, 'Ram', 240, 'cust-1', 'batch-1');
+      INSERT INTO local_udaaro_ledger
+        (id, customer_id, transaction_type, amount, transaction_date, udharo_entry_id)
+        VALUES ('ledger-1', 'cust-1', 'CREDIT_GIVEN', 240, '2025-02-01', 40);
+      INSERT INTO sales_entries
+        (id, product, quantity, price, amount, customer, cost_price, client_uuid, product_id)
+        VALUES (20, 'Sugar', 2, 120, 240, 'Ram', 90, 'sale-1', 10);
+      INSERT INTO purchase_entries
+        (id, product, quantity, price, amount, client_uuid, product_id)
+        VALUES (30, 'Sugar', 5, 90, 450, 'purchase-1', 10);
+      INSERT INTO local_sync_queue
+        (id, client_entry_id, entity_type, payload_json, entry_date)
+        VALUES ('queue-1', 'sale-1', 'BATCH_SALE_ITEM', '{}', '2025-02-01');
+      INSERT INTO local_udaaro_backup_log
+        (id, backup_at, record_count) VALUES ('backup-1', '2025-02-02 00:00:00', 5);
+    `);
+    await adapter.execAsync("PRAGMA user_version = 9;");
 
     await migrations.migrateDatabase(adapter);
 
-    const version = await adapter.getFirstAsync("PRAGMA user_version");
-    expect(version.user_version).toBe(9);
-
-    for (const table of OWNER_TABLES) {
-      const after = await adapter.getAllAsync(
-        `SELECT * FROM ${table} ORDER BY 1`,
-      );
-      expect(after.length).toBe(before[table].length);
-      after.forEach((row, index) => {
-        const { owner_id: ownerId, ...originalColumns } = row;
-        expect(ownerId).toBe("guest");
-        expect(originalColumns).toEqual(before[table][index]);
-      });
-    }
     expect(
-      await adapter.getAllAsync("SELECT * FROM app_settings ORDER BY key"),
-    ).toEqual(settingsBefore);
+      (await adapter.getFirstAsync("PRAGMA user_version")).user_version,
+    ).toBe(10);
+
+    for (const table of [
+      "app_settings",
+      "businesses",
+      "products",
+      "sales_entries",
+      "purchase_entries",
+      "stock_batches",
+      "stock_deliveries",
+      "batch_audit_log",
+      "udharo_entries",
+      "local_udaaro_customers",
+      "local_udaaro_ledger",
+      "local_sync_queue",
+      "local_udaaro_backup_log",
+    ]) {
+      const row = await adapter.getFirstAsync(
+        `SELECT COUNT(*) AS count FROM ${table}`,
+      );
+      expect(row.count).toBe(0);
+    }
+
+    const schemaTables = (
+      await adapter.getAllAsync(
+        "SELECT name FROM sqlite_master WHERE type = 'table'",
+      )
+    ).map((row) => row.name);
+    for (const table of [
+      "stock_batches",
+      "stock_deliveries",
+      "batch_audit_log",
+    ]) {
+      expect(schemaTables).toContain(table);
+    }
+
+    const salesColumns = (
+      await adapter.getAllAsync("PRAGMA table_info(sales_entries)")
+    ).map((row) => row.name);
+    expect(salesColumns).toContain("batch_id");
+    const purchaseColumns = (
+      await adapter.getAllAsync("PRAGMA table_info(purchase_entries)")
+    ).map((row) => row.name);
+    expect(purchaseColumns).toContain("batch_id");
+    expect(purchaseColumns).toContain("delivery_id");
+    const batchColumns = (
+      await adapter.getAllAsync("PRAGMA table_info(stock_batches)")
+    ).map((row) => row.name);
+    for (const column of [
+      "received_quantity",
+      "current_quantity",
+      "removed_quantity",
+      "first_sale_at",
+      "post_sale_cost_corrections",
+    ]) {
+      expect(batchColumns).toContain(column);
+    }
+    expect(purchaseColumns).toContain("post_sale_quantity_corrections");
 
     const indexes = (
       await adapter.getAllAsync(
@@ -463,43 +488,71 @@ test("migration v8 -> v9 preserves every row and adds owner-scoped constraints",
     ).map((row) => row.name);
     for (const index of [
       "idx_sales_entries_owner_sold_at",
-      "idx_purchase_entries_owner_purchased_at",
-      "idx_udharo_entries_owner_created_at",
-      "idx_products_owner_name",
       "idx_sales_entries_owner_client_uuid",
-      "idx_purchase_entries_owner_client_uuid",
-      "idx_sync_queue_owner_status",
-      "idx_sync_queue_owner_entry_date",
-      "idx_udaaro_customers_owner_name",
-      "idx_udaaro_ledger_owner_customer",
-      "idx_udaaro_ledger_owner_date",
-      "idx_udaaro_ledger_owner_bs_date",
-      "idx_udaaro_ledger_owner_entry",
-      "idx_sales_entries_owner_product",
-      "idx_purchase_entries_owner_product",
-      "idx_sales_entries_owner_batch",
-      "idx_udharo_entries_owner_customer",
-      "idx_sales_entries_owner_bs_date",
-      "idx_purchase_entries_owner_bs_date",
-      "idx_udaaro_backup_log_owner_backup_at",
-      "idx_businesses_owner",
-    ]) {
-      expect(indexes).toContain(index);
-    }
-    for (const index of [
-      "idx_udaaro_ledger_customer",
-      "idx_sales_entries_product",
-      "idx_purchase_entries_product",
-      "idx_udharo_entries_customer",
-      "idx_udaaro_ledger_entry",
+      "idx_products_owner_name",
+      "idx_stock_batches_owner_product",
+      "idx_stock_batches_owner_match",
+      "idx_stock_deliveries_owner_purchased_at",
+      "idx_purchase_entries_owner_batch_id",
+      "idx_purchase_entries_owner_delivery",
+      "idx_sales_entries_owner_batch_id",
+      "idx_batch_audit_log_owner_batch",
     ]) {
       expect(indexes).toContain(index);
     }
     expect(indexes).not.toContain("idx_sales_entries_client_uuid");
-    expect(indexes).not.toContain("idx_purchase_entries_client_uuid");
 
-    // The same client UUID/client entry ID may exist under different owners,
-    // but still cannot be duplicated within one owner.
+    await expect(
+      adapter.runAsync(
+        "INSERT INTO products (owner_id, name, stock_quantity) VALUES (?, ?, ?)",
+        "account-a",
+        "Negative",
+        -1,
+      ),
+    ).rejects.toThrow();
+    await adapter.runAsync(
+      "INSERT INTO products (owner_id, name, stock_quantity) VALUES (?, ?, ?)",
+      "account-a",
+      "Sugar",
+      0,
+    );
+    await expect(
+      adapter.runAsync(
+        `INSERT INTO stock_batches
+           (owner_id, product_id, name, received_quantity, current_quantity)
+         VALUES (?, 1, ?, 1, -1)`,
+        "account-a",
+        "Sugar",
+      ),
+    ).rejects.toThrow();
+    await expect(
+      adapter.runAsync(
+        `INSERT INTO stock_batches
+           (owner_id, product_id, name, received_quantity, current_quantity, post_sale_cost_corrections)
+         VALUES (?, 1, ?, 1, 1, 3)`,
+        "account-a",
+        "Sugar",
+      ),
+    ).rejects.toThrow();
+    await expect(
+      adapter.runAsync(
+        `INSERT INTO purchase_entries
+           (owner_id, product, post_sale_quantity_corrections)
+         VALUES (?, ?, 3)`,
+        "account-a",
+        "Sugar",
+      ),
+    ).rejects.toThrow();
+    await adapter.runAsync(
+      `INSERT INTO purchase_entries
+         (owner_id, product, post_sale_quantity_corrections)
+       VALUES (?, ?, 2)`,
+      "account-a",
+      "Sugar",
+    );
+
+    // Owner constraints still allow shared client UUIDs across owners, but not
+    // duplicates within one owner.
     await adapter.runAsync(
       "INSERT INTO sales_entries (owner_id, product, client_uuid) VALUES (?, ?, ?)",
       "account-a",
@@ -520,7 +573,6 @@ test("migration v8 -> v9 preserves every row and adds owner-scoped constraints",
         "shared-sale-uuid",
       ),
     ).rejects.toThrow();
-
     await adapter.runAsync(
       "INSERT INTO purchase_entries (owner_id, product, client_uuid) VALUES (?, ?, ?)",
       "account-a",
@@ -541,13 +593,23 @@ test("migration v8 -> v9 preserves every row and adds owner-scoped constraints",
         "shared-purchase-uuid",
       ),
     ).rejects.toThrow();
-
     await adapter.runAsync(
       `INSERT INTO local_sync_queue
          (id, owner_id, client_entry_id, entity_type, payload_json, entry_date)
        VALUES (?, ?, ?, ?, ?, ?)`,
       "queue-a",
       "account-a",
+      "sale-1",
+      "BATCH_SALE_ITEM",
+      "{}",
+      "2025-02-01",
+    );
+    await adapter.runAsync(
+      `INSERT INTO local_sync_queue
+         (id, owner_id, client_entry_id, entity_type, payload_json, entry_date)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      "queue-b",
+      "account-b",
       "sale-1",
       "BATCH_SALE_ITEM",
       "{}",
@@ -574,6 +636,13 @@ test("migration v8 -> v9 preserves every row and adds owner-scoped constraints",
 test("all repository inserts tag rows with the active account owner", async () => {
   await freshDatabase();
   await seedOwnerDataset("account-a", "A", "9811111111");
+  const batch = await activeAdapter.getFirstAsync(
+    "SELECT id, cost_price FROM stock_batches WHERE owner_id = 'account-a' ORDER BY id LIMIT 1",
+  );
+  await stockRepo.correctBatch(batch.id, {
+    costPrice: batch.cost_price + 1,
+    reason: "typing_mistake",
+  });
 
   for (const table of OWNER_TABLES) {
     const rows = await activeAdapter.getAllAsync(
@@ -610,7 +679,7 @@ test("guest, account A, and account B see only their own lists, totals, charts, 
     expect(await inventoryRepo.fetchProductSummary()).toEqual({
       productCount: 1,
       totalUnits: 10,
-      totalStockValue: 500,
+      totalStockValue: 580,
       lowStockCount: 0,
     });
 
@@ -678,16 +747,16 @@ test("guest, account A, and account B see only their own lists, totals, charts, 
 
     expect(await dashboardRepo.fetchProfitSummary()).toEqual({
       totalSales: 250,
-      totalCost: 100,
-      profit: 150,
+      totalCost: 120,
+      profit: 130,
     });
     const dashboard = await dashboardRepo.fetchDashboardData("today");
     const statValue = (labelText) =>
       dashboard.stats.find((stat) => stat.label === labelText).value;
     expect(statValue("Total Sales")).toBe(formatter.formatCurrency(250));
-    expect(statValue("Total Profit")).toBe(formatter.formatCurrency(150));
+    expect(statValue("Total Profit")).toBe(formatter.formatCurrency(130));
     expect(statValue("Total Udharo")).toBe(formatter.formatCurrency(200));
-    expect(statValue("Stock Value")).toBe(formatter.formatCurrency(500));
+    expect(statValue("Stock Value")).toBe(formatter.formatCurrency(580));
 
     const tax = await taxRepo.fetchTaxSummary(currentMonth);
     expect(tax.taxableSales).toBe(250);
@@ -715,7 +784,9 @@ test("owner-scoped writes, deletes, stock moves, ledger updates, outbox updates,
     stockQuantity: 999,
   });
   await inventoryRepo.deleteProduct(target.productId);
-  await inventoryRepo.adjustProductStock(target.productId, 5);
+  await expect(
+    inventoryRepo.adjustProductStock(target.productId, 5),
+  ).rejects.toThrow("Direct stock adjustments are not available");
   await salesRepo.deleteSalesEntry(target.saleId);
   await purchaseRepo.deletePurchaseEntry(target.purchaseId);
   await udharoRepo.deleteUdharoEntry(target.udharoId);
@@ -1070,6 +1141,15 @@ test("delete all data removes only the active owner's rows and leaves settings i
   await seedOwnerDataset("account-b", "B", "9822222222");
   await settings.setSetting("settings.language", "ne");
 
+  ownership.setActiveOwnerId("account-a");
+  const aBatch = await activeAdapter.getFirstAsync(
+    "SELECT id, cost_price FROM stock_batches WHERE owner_id = 'account-a' ORDER BY id LIMIT 1",
+  );
+  await stockRepo.correctBatch(aBatch.id, {
+    costPrice: aBatch.cost_price + 1,
+    reason: "typing_mistake",
+  });
+
   const guestBefore = await countRows("guest");
   const bBefore = await countRows("account-b");
   const aBefore = await countRows("account-a");
@@ -1086,6 +1166,8 @@ test("delete all data removes only the active owner's rows and leaves settings i
   expect(await inventoryRepo.fetchProducts()).toEqual([]);
   expect(await salesRepo.fetchSalesEntries()).toEqual([]);
   expect(await purchaseRepo.fetchPurchaseEntries()).toEqual([]);
+  expect(await stockRepo.fetchStockDeliveries()).toEqual([]);
+  expect(await stockRepo.fetchInStockBatches()).toEqual([]);
   expect(await udharoRepo.fetchUdharoEntries()).toEqual([]);
   expect(await customers.fetchCustomers()).toEqual([]);
   expect(await syncQueue.fetchQueueEntries()).toEqual([]);

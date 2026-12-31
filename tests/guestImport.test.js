@@ -55,6 +55,9 @@ const guestImportUtils = await import(
 const OWNER_TABLES = [
   "sales_entries",
   "purchase_entries",
+  "stock_batches",
+  "stock_deliveries",
+  "batch_audit_log",
   "udharo_entries",
   "products",
   "local_udaaro_customers",
@@ -121,6 +124,9 @@ async function seedMinimalOwner(
     suffix,
     productName = "Same",
     customerName = "Same Customer",
+    productCategory = null,
+    productSupplier = null,
+    productCost = 5,
     saleUuid = `${ownerId}-sale`,
     purchaseUuid = `${ownerId}-purchase`,
     queueEntryId = `${ownerId}-queue`,
@@ -133,12 +139,61 @@ async function seedMinimalOwner(
     productId,
     ownerId,
     productName,
-    null,
+    productCategory,
     10,
-    5,
+    productCost,
     4,
     "2025-01-01 00:00:00",
     "2025-01-01 00:00:00",
+  );
+  await adapter.runAsync(
+    `INSERT INTO stock_deliveries
+       (id, owner_id, supplier, purchased_at, bs_date, created_at)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    purchaseId,
+    ownerId,
+    productSupplier,
+    "2025-01-03 00:00:00",
+    "2081-09-19",
+    "2025-01-03 00:00:00",
+  );
+  await adapter.runAsync(
+    `INSERT INTO stock_batches
+       (id, owner_id, product_id, name, category, supplier, cost_price,
+        selling_price, received_quantity, current_quantity, removed_quantity,
+        created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    productId,
+    ownerId,
+    productId,
+    productName,
+    productCategory,
+    productSupplier,
+    productCost,
+    10,
+    4,
+    4,
+    0,
+    "2025-01-01 00:00:00",
+    "2025-01-01 00:00:00",
+  );
+  await adapter.runAsync(
+    `INSERT INTO batch_audit_log
+       (id, owner_id, batch_id, operation_id, action, field, old_value, new_value,
+        reason, reason_note, changed_at, bs_date)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    saleId,
+    ownerId,
+    productId,
+    `${suffix}-correction`,
+    "cost_correction",
+    "cost_price",
+    4,
+    5,
+    "miscounted",
+    null,
+    "2025-01-02 00:00:00",
+    "2081-09-18",
   );
   await adapter.runAsync(
     `INSERT INTO local_udaaro_customers
@@ -154,8 +209,8 @@ async function seedMinimalOwner(
   await adapter.runAsync(
     `INSERT INTO sales_entries
        (id, owner_id, product, quantity, price, amount, cost_price, client_uuid,
-        product_id, client_batch_id, sold_at, bs_date)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        product_id, client_batch_id, sold_at, bs_date, batch_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     saleId,
     ownerId,
     productName,
@@ -168,12 +223,13 @@ async function seedMinimalOwner(
     `${suffix}-sale-batch`,
     "2025-01-02 00:00:00",
     "2081-09-18",
+    productId,
   );
   await adapter.runAsync(
     `INSERT INTO purchase_entries
        (id, owner_id, product, quantity, price, amount, client_uuid, product_id,
-        purchased_at, bs_date)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        purchased_at, bs_date, batch_id, delivery_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     purchaseId,
     ownerId,
     productName,
@@ -184,6 +240,8 @@ async function seedMinimalOwner(
     productId,
     "2025-01-03 00:00:00",
     "2081-09-19",
+    productId,
+    purchaseId,
   );
   await adapter.runAsync(
     `INSERT INTO udharo_entries
@@ -520,6 +578,66 @@ test("importGuestDataToAccount preserves data, renames only colliding guests, ke
     "2025-03-02 02:00:00",
   );
   await activeAdapter.runAsync(
+    `INSERT INTO stock_batches
+       (id, owner_id, product_id, name, category, supplier, cost_price,
+        selling_price, received_quantity, current_quantity, removed_quantity,
+        created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    11,
+    "guest",
+    11,
+    "rice",
+    "Guest",
+    null,
+    10,
+    20,
+    6,
+    6,
+    0,
+    "2025-03-01 03:00:00",
+    "2025-03-01 04:00:00",
+  );
+  await activeAdapter.runAsync(
+    `INSERT INTO stock_batches
+       (id, owner_id, product_id, name, category, supplier, cost_price,
+        selling_price, received_quantity, current_quantity, removed_quantity,
+        created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    12,
+    "guest",
+    12,
+    "oil",
+    "Guest Oil",
+    null,
+    15,
+    30,
+    2,
+    2,
+    0,
+    "2025-03-01 05:00:00",
+    "2025-03-01 06:00:00",
+  );
+  await activeAdapter.runAsync(
+    `INSERT INTO stock_batches
+       (id, owner_id, product_id, name, category, supplier, cost_price,
+        selling_price, received_quantity, current_quantity, removed_quantity,
+        created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    13,
+    "guest",
+    13,
+    "Soap",
+    "Guest Home",
+    null,
+    35,
+    55,
+    12,
+    12,
+    0,
+    "2025-03-01 07:00:00",
+    "2025-03-01 08:00:00",
+  );
+  await activeAdapter.runAsync(
     `INSERT INTO local_udaaro_customers
        (id, owner_id, full_name, phone_number, address, created_at)
      VALUES (?, ?, ?, ?, ?, ?)`,
@@ -534,8 +652,8 @@ test("importGuestDataToAccount preserves data, renames only colliding guests, ke
     `INSERT INTO sales_entries
        (id, owner_id, product, quantity, price, amount, customer, cost_price,
         extra_detail, extra_value, color, client_uuid, product_id,
-        client_batch_id, sold_at, bs_date)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        client_batch_id, sold_at, bs_date, batch_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     201,
     "guest",
     "Rice",
@@ -552,6 +670,7 @@ test("importGuestDataToAccount preserves data, renames only colliding guests, ke
     "g-sale-batch-2",
     "2025-03-05 10:00:00",
     "2081-11-21",
+    10,
   );
   await activeAdapter.runAsync(
     `INSERT INTO udharo_entries
@@ -669,7 +788,7 @@ test("importGuestDataToAccount preserves data, renames only colliding guests, ke
     expect.objectContaining({
       id: 11,
       owner_id: "account-a",
-      name: "rice (guest) 3",
+      name: "rice",
       category: "Guest",
       price: 20,
       cost_price: 10,
@@ -680,7 +799,7 @@ test("importGuestDataToAccount preserves data, renames only colliding guests, ke
     expect.objectContaining({
       id: 12,
       owner_id: "account-a",
-      name: "oil (guest)",
+      name: "oil",
       category: "Guest Oil",
       price: 30,
       cost_price: 15,
@@ -698,6 +817,60 @@ test("importGuestDataToAccount preserves data, renames only colliding guests, ke
       stock_quantity: 12,
       created_at: "2025-03-01 07:00:00",
       updated_at: "2025-03-01 08:00:00",
+    }),
+  ]);
+
+  const batchesAfter = await activeAdapter.getAllAsync(
+    `SELECT id, owner_id, product_id, name, category, supplier, cost_price
+     FROM stock_batches
+     WHERE owner_id = 'account-a'
+     ORDER BY id`,
+  );
+  expect(batchesAfter).toEqual([
+    expect.objectContaining({
+      id: 1,
+      owner_id: "account-a",
+      product_id: 1,
+      name: "Rice",
+      category: null,
+      supplier: null,
+      cost_price: 5,
+    }),
+    expect.objectContaining({
+      id: 10,
+      owner_id: "account-a",
+      product_id: 10,
+      name: "Rice (guest) 2",
+      category: null,
+      supplier: null,
+      cost_price: 5,
+    }),
+    expect.objectContaining({
+      id: 11,
+      owner_id: "account-a",
+      product_id: 11,
+      name: "rice",
+      category: "Guest",
+      supplier: null,
+      cost_price: 10,
+    }),
+    expect.objectContaining({
+      id: 12,
+      owner_id: "account-a",
+      product_id: 12,
+      name: "oil",
+      category: "Guest Oil",
+      supplier: null,
+      cost_price: 15,
+    }),
+    expect.objectContaining({
+      id: 13,
+      owner_id: "account-a",
+      product_id: 13,
+      name: "Soap",
+      category: "Guest Home",
+      supplier: null,
+      cost_price: 35,
     }),
   ]);
 
@@ -767,6 +940,7 @@ test("importGuestDataToAccount preserves data, renames only colliding guests, ke
     client_batch_id: "g-sale-batch",
     bs_date: "2081-09-18",
     owner_id: "account-a",
+    batch_id: 10,
   });
   expect(
     await activeAdapter.getFirstAsync(
@@ -789,6 +963,7 @@ test("importGuestDataToAccount preserves data, renames only colliding guests, ke
     client_batch_id: "g-sale-batch-2",
     bs_date: "2081-11-21",
     owner_id: "account-a",
+    batch_id: 10,
   });
   expect(
     await activeAdapter.getFirstAsync(
@@ -805,6 +980,9 @@ test("importGuestDataToAccount preserves data, renames only colliding guests, ke
     product_id: 10,
     bs_date: "2081-09-19",
     owner_id: "account-a",
+    batch_id: 10,
+    delivery_id: 110,
+    post_sale_quantity_corrections: 0,
   });
   expect(
     await activeAdapter.getFirstAsync(
@@ -924,7 +1102,8 @@ test("importGuestDataToAccount preserves data, renames only colliding guests, ke
   expect(await inventoryRepo.fetchProducts()).toHaveLength(8);
   expect(await inventoryRepo.fetchProductSummary()).toMatchObject({
     productCount: 8,
-    totalUnits: 31,
+    totalUnits: 28,
+    totalStockValue: 550,
   });
   expect(await salesRepo.fetchSalesSummary()).toEqual({
     totalAmount: 40,
@@ -1167,6 +1346,11 @@ test("importGuestDataToAccount rolls back every table on a midway failure and ca
       "SELECT full_name, owner_id FROM local_udaaro_customers WHERE id = 'cust-g'",
     ),
   ).toEqual({ full_name: "Same Customer (guest)", owner_id: "account-a" });
+  expect(
+    await activeAdapter.getFirstAsync(
+      "SELECT name, owner_id FROM stock_batches WHERE id = 10",
+    ),
+  ).toEqual({ name: "Same (guest)", owner_id: "account-a" });
 });
 
 test("prompt flags are per-account, Not now keeps guest data, and Settings import still works", async () => {
@@ -1286,4 +1470,96 @@ test("prompt flags are per-account, Not now keeps guest data, and Settings impor
   // Settings "Import guest data" uses the same import and empties guest mode.
   await guestImport.importGuestDataToAccount("account-a");
   expect(await guestImport.fetchGuestDataCounts()).toEqual(ZERO_COUNTS);
+});
+
+test("guest product rename requires a matching account batch on name, category, supplier, and cost", async () => {
+  const cases = [
+    {
+      name: "category differs",
+      account: { productCategory: "Grocery" },
+      guest: { productCategory: "Home" },
+    },
+    {
+      name: "supplier differs",
+      account: { productCategory: "Grocery", productSupplier: "Acme" },
+      guest: { productCategory: "Grocery", productSupplier: "Other" },
+    },
+    {
+      name: "cost differs",
+      account: {
+        productCategory: "Grocery",
+        productSupplier: "Acme",
+        productCost: 5,
+      },
+      guest: {
+        productCategory: "Grocery",
+        productSupplier: "Acme",
+        productCost: 6,
+      },
+    },
+  ];
+
+  for (const testCase of cases) {
+    await freshDatabase();
+    await seedMinimalOwner(
+      activeAdapter,
+      minimalAccountOptions(testCase.account),
+    );
+    await seedMinimalOwner(
+      activeAdapter,
+      minimalGuestOptions(testCase.guest),
+    );
+
+    await guestImport.importGuestDataToAccount("account-a");
+
+    expect(
+      await activeAdapter.getFirstAsync(
+        "SELECT name, owner_id FROM products WHERE id = 10",
+      ),
+    ).toEqual({ name: "Same", owner_id: "account-a" });
+    expect(
+      await activeAdapter.getFirstAsync(
+        "SELECT name, owner_id FROM stock_batches WHERE id = 10",
+      ),
+    ).toEqual({ name: "Same", owner_id: "account-a" });
+  }
+
+  // Matching is trimmed and case-insensitive on name/category/supplier.
+  await freshDatabase();
+  await seedMinimalOwner(
+    activeAdapter,
+    minimalAccountOptions({
+      productName: "Same",
+      productCategory: "Grocery",
+      productSupplier: "Acme",
+      productCost: 5,
+    }),
+  );
+  await seedMinimalOwner(
+    activeAdapter,
+    minimalGuestOptions({
+      productName: "same",
+      productCategory: " grocery ",
+      productSupplier: " ACME ",
+      productCost: 5,
+    }),
+  );
+
+  await guestImport.importGuestDataToAccount("account-a");
+
+  expect(
+    await activeAdapter.getFirstAsync(
+      "SELECT name, owner_id FROM products WHERE id = 10",
+    ),
+  ).toEqual({ name: "same (guest)", owner_id: "account-a" });
+  expect(
+    await activeAdapter.getFirstAsync(
+      "SELECT name, owner_id FROM stock_batches WHERE id = 10",
+    ),
+  ).toEqual({ name: "same (guest)", owner_id: "account-a" });
+  expect(
+    await activeAdapter.getFirstAsync(
+      "SELECT name, owner_id FROM stock_batches WHERE id = 1",
+    ),
+  ).toEqual({ name: "Same", owner_id: "account-a" });
 });

@@ -1,19 +1,19 @@
 import dayjs from "dayjs";
 
-import { getDatabase } from "@/database/sqlite";
-import { mapCamelCase, withExclusiveTransaction } from "@/database/helpers";
+import {
+  fetchBatchRowById,
+  type BatchRow,
+} from "@/database/batches";
+import { withExclusiveTransaction } from "@/database/helpers";
 import { getActiveOwnerId } from "@/database/ownership";
+import { recalculateProductStock } from "@/database/products";
+import { getDatabase } from "@/database/sqlite";
 import {
   ENTITY_TYPE,
   createLedgerEntry,
   enqueueRecord,
   findOrCreateCustomer,
 } from "@/database/edge";
-import {
-  applyStockDelta,
-  findOrCreateProduct,
-  findProductIdByName,
-} from "@/database/products";
 import {
   formatLocalDate,
   toBsDate,
@@ -32,6 +32,7 @@ type SalesRow = {
   id: number;
   product: string;
   product_id: number | null;
+  batch_id: number | null;
   quantity: number;
   price: number;
   amount: number;
@@ -50,8 +51,9 @@ export async function fetchSalesEntries(): Promise<SalesEntry[]> {
   if (!db) return [];
 
   const rows = await db.getAllAsync<SalesRow>(
-    `SELECT id, product, product_id, quantity, price, amount, customer, cost_price,
-            extra_detail, extra_value, color, client_batch_id, sold_at, bs_date
+    `SELECT id, product, product_id, batch_id, quantity, price, amount, customer,
+            cost_price, extra_detail, extra_value, color, client_batch_id,
+            sold_at, bs_date
      FROM sales_entries
      WHERE owner_id = ?
      ORDER BY sold_at DESC, id DESC
@@ -59,18 +61,70 @@ export async function fetchSalesEntries(): Promise<SalesEntry[]> {
     getActiveOwnerId(),
   );
 
-  return rows.map((row) =>
-    mapCamelCase<SalesEntry>(row as unknown as Record<string, unknown>),
+  return rows.map((row) => ({
+    id: row.id,
+    product: row.product,
+    productId: row.product_id,
+    batchId: row.batch_id,
+    quantity: row.quantity,
+    price: row.price,
+    amount: row.amount,
+    customer: row.customer,
+    costPrice: row.cost_price,
+    extraDetail: row.extra_detail,
+    extraValue: row.extra_value,
+    color: row.color,
+    clientBatchId: row.client_batch_id,
+    soldAt: row.sold_at,
+    bsDate: row.bs_date,
+  }));
+}
+
+async function findOldestInStockBatchForProduct(
+  txn: import("expo-sqlite").SQLiteDatabase,
+  productId: number,
+  ownerId: string,
+): Promise<BatchRow | null> {
+  const row = await txn.getFirstAsync<BatchRow>(
+    `SELECT *
+     FROM stock_batches
+     WHERE owner_id = ? AND product_id = ? AND current_quantity > 0
+     ORDER BY created_at ASC, id ASC
+     LIMIT 1`,
+    ownerId,
+    productId,
   );
+  return row ?? null;
+}
+
+
+
+async function nameHasStock(
+  txn: import("expo-sqlite").SQLiteDatabase,
+  name: string,
+  ownerId: string,
+): Promise<boolean> {
+  const row = await txn.getFirstAsync<{ found: number }>(
+    `SELECT 1 AS found
+     FROM stock_batches
+     WHERE owner_id = ?
+       AND lower(trim(name)) = lower(trim(?))
+       AND current_quantity > 0
+     LIMIT 1`,
+    ownerId,
+    name,
+  );
+  return !!row;
 }
 
 /**
  * Records one or more sale lines as a single checkout.
  *
- * Every line is linked to an inventory product and decrements its stock. When
- * `paymentType` is `udharo`, the checkout also creates one receivable for the
- * customer (and the matching ledger credit) for the batch total, so a credit
- * sale moves inventory and udharo together.
+ * A line sold from a batch must identify it by `batchId`. Until the sales
+ * picker ships, old product-based callers are resolved to that product's
+ * oldest in-stock batch. Free-text lines (when inventory is not required)
+ * never create a product or batch, are rejected when the typed name has stock,
+ * and store a null cost (profit treats unknown cost as zero).
  */
 export async function createSalesBatch(
   input: CreateSalesBatchInput,
@@ -84,7 +138,7 @@ export async function createSalesBatch(
     throw new Error("Customer name is required for an udharo sale");
   }
 
-  const batchId = generateUuid();
+  const batchUuid = generateUuid();
   const now = dayjs();
   const entryDate = formatLocalDate(now.toDate());
   const bsDate = toBsDate(entryDate);
@@ -93,50 +147,114 @@ export async function createSalesBatch(
   const ownerId = getActiveOwnerId();
   await withExclusiveTransaction(db, async (txn) => {
     let batchTotal = 0;
+    const affectedProductIds = new Set<number>();
 
     for (const item of input.items) {
-      // Resolve the inventory row first so the sale can move its stock and
-      // inherit the cost price that profit is calculated from.
-      let productId = item.productId;
-
-      // The Sales page setting can forbid selling anything that isn't already
-      // in inventory, in which case an unknown name aborts the batch.
-      if (productId == null && input.requireInventory) {
-        productId = await findProductIdByName(txn, item.product, ownerId);
-        if (productId == null) {
-          throw new Error(`"${item.product}" is not in inventory`);
-        }
+      const quantity = Number(item.quantity);
+      if (!Number.isFinite(quantity) || quantity <= 0) {
+        throw new Error("Quantity must be greater than zero");
+      }
+      const requestedProduct = item.product.trim();
+      if (!requestedProduct) {
+        throw new Error("Product name is required");
       }
 
-      if (productId == null) {
-        productId = await findOrCreateProduct(
-          txn,
-          item.product,
-          { price: item.price },
+      let batch: BatchRow | null = null;
+
+      if (item.batchId != null) {
+        batch = await fetchBatchRowById(txn, item.batchId, ownerId);
+        if (!batch) {
+          throw new Error(`"${requestedProduct}" is no longer in inventory`);
+        }
+        if (batch.current_quantity < quantity) {
+          throw new Error(
+            `Only ${batch.current_quantity} in stock for "${batch.name}"`,
+          );
+        }
+      } else if (item.productId != null) {
+        const product = await txn.getFirstAsync<{
+          id: number;
+        }>(
+          "SELECT id FROM products WHERE id = ? AND owner_id = ?",
+          item.productId,
           ownerId,
+        );
+        if (!product) {
+          throw new Error(`"${requestedProduct}" is no longer in inventory`);
+        }
+        batch = await findOldestInStockBatchForProduct(
+          txn,
+          item.productId,
+          ownerId,
+        );
+        if (!batch) {
+          if (input.requireInventory) {
+            throw new Error(`"${requestedProduct}" is not in inventory`);
+          }
+          if (await nameHasStock(txn, requestedProduct, ownerId)) {
+            throw new Error(
+              `"${requestedProduct}" has stock; choose its batch instead of a free-text sale`,
+            );
+          }
+        }
+      } else if (input.requireInventory) {
+        throw new Error(`"${requestedProduct}" is not in inventory`);
+      } else if (await nameHasStock(txn, requestedProduct, ownerId)) {
+        throw new Error(
+          `"${requestedProduct}" has stock; choose its batch instead of a free-text sale`,
         );
       }
 
-      const product = await txn.getFirstAsync<{ cost_price: number | null }>(
-        "SELECT cost_price FROM products WHERE id = ? AND owner_id = ?",
-        productId,
-        ownerId,
-      );
-      if (product == null) {
-        // The exclusive connection runs without foreign-key enforcement, so a
-        // stale productId would otherwise commit a sale that moves no stock.
-        throw new Error(`"${item.product}" is no longer in inventory`);
-      }
-      const costPrice = item.costPrice ?? product.cost_price ?? null;
       const clientUuid = generateUuid();
+      let storedProduct = requestedProduct;
+      let storedProductId: number | null = null;
+      let storedBatchId: number | null = null;
+      let costPrice: number | null = null;
+
+      if (batch) {
+        if (batch.current_quantity < quantity) {
+          throw new Error(
+            `Only ${batch.current_quantity} in stock for "${batch.name}"`,
+          );
+        }
+
+        const update = await txn.runAsync(
+          `UPDATE stock_batches
+           SET current_quantity = current_quantity - ?,
+               first_sale_at = COALESCE(first_sale_at, ?),
+               updated_at = datetime('now')
+           WHERE id = ? AND owner_id = ? AND current_quantity >= ?`,
+          quantity,
+          soldAt,
+          batch.id,
+          ownerId,
+          quantity,
+        );
+        if ((update.changes ?? 0) === 0) {
+          throw new Error(
+            `Only ${batch.current_quantity} in stock for "${batch.name}"`,
+          );
+        }
+
+        storedProduct = batch.name;
+        storedProductId = batch.product_id;
+        storedBatchId = batch.id;
+        costPrice = batch.cost_price;
+        affectedProductIds.add(batch.product_id);
+      }
 
       await txn.runAsync(
-        `INSERT INTO sales_entries (owner_id, product, product_id, quantity, price, amount, customer, cost_price, extra_detail, extra_value, color, client_uuid, client_batch_id, sold_at, bs_date)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO sales_entries (
+           owner_id, product, product_id, batch_id, quantity, price, amount,
+           customer, cost_price, extra_detail, extra_value, color, client_uuid,
+           client_batch_id, sold_at, bs_date
+         )
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         ownerId,
-        item.product,
-        productId,
-        item.quantity,
+        storedProduct,
+        storedProductId,
+        storedBatchId,
+        quantity,
         item.price,
         item.amount,
         customerName,
@@ -145,21 +263,19 @@ export async function createSalesBatch(
         item.extraValue ?? null,
         item.color ?? null,
         clientUuid,
-        batchId,
+        batchUuid,
         soldAt,
         bsDate,
       );
-
-      await applyStockDelta(txn, productId, -item.quantity, ownerId);
 
       await enqueueRecord(
         {
           clientEntryId: clientUuid,
           entityType: ENTITY_TYPE.BATCH_SALE_ITEM,
           payloadJson: JSON.stringify({
-            product: item.product,
-            productId,
-            quantity: item.quantity,
+            product: storedProduct,
+            productId: storedProductId,
+            quantity,
             price: item.price,
             amount: item.amount,
             customer: customerName,
@@ -167,7 +283,7 @@ export async function createSalesBatch(
             extraDetail: item.extraDetail ?? null,
             extraValue: item.extraValue ?? null,
             color: item.color ?? null,
-            clientBatchId: batchId,
+            clientBatchId: batchUuid,
           }),
           entryDate,
         },
@@ -176,6 +292,10 @@ export async function createSalesBatch(
       );
 
       batchTotal += item.amount;
+    }
+
+    for (const productId of affectedProductIds) {
+      await recalculateProductStock(txn, productId, ownerId);
     }
 
     if (input.paymentType === "udharo" && customerName) {
@@ -193,7 +313,7 @@ export async function createSalesBatch(
         batchTotal,
         input.dueDate ?? null,
         customerId,
-        batchId,
+        batchUuid,
         soldAt,
       );
 
@@ -223,25 +343,42 @@ export async function deleteSalesEntry(id: number): Promise<void> {
   if (!db) return;
 
   const ownerId = getActiveOwnerId();
-  await db.withTransactionAsync(async () => {
-    const row = await db.getFirstAsync<{
+  await withExclusiveTransaction(db, async (txn) => {
+    const row = await txn.getFirstAsync<{
       product_id: number | null;
+      batch_id: number | null;
       quantity: number;
     }>(
-      "SELECT product_id, quantity FROM sales_entries WHERE id = ? AND owner_id = ?",
+      `SELECT product_id, batch_id, quantity
+       FROM sales_entries
+       WHERE id = ? AND owner_id = ?`,
       id,
       ownerId,
     );
+    if (!row) return;
 
-    await db.runAsync(
+    await txn.runAsync(
       "DELETE FROM sales_entries WHERE id = ? AND owner_id = ?",
       id,
       ownerId,
     );
 
-    // Removing a sale puts the goods back on the shelf.
-    if (row?.product_id) {
-      await applyStockDelta(db, row.product_id, row.quantity, ownerId);
+    if (row.batch_id != null) {
+      const batch = await fetchBatchRowById(txn, row.batch_id, ownerId);
+      if (batch) {
+        // Restoring stock must not clear first_sale_at or correction counts:
+        // deleting a sale does not reset the post-sale correction rules.
+        await txn.runAsync(
+          `UPDATE stock_batches
+           SET current_quantity = current_quantity + ?,
+               updated_at = datetime('now')
+           WHERE id = ? AND owner_id = ?`,
+          row.quantity,
+          batch.id,
+          ownerId,
+        );
+        await recalculateProductStock(txn, batch.product_id, ownerId);
+      }
     }
   });
 }
