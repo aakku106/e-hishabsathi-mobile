@@ -6,6 +6,7 @@ import {
   setSetting,
 } from "@/database/helpers/settings";
 import { GUEST_OWNER_ID } from "@/database/ownership";
+import { recalculateProductStock } from "@/database/products";
 import { getDatabase } from "@/database/sqlite";
 
 import type { GuestDataCounts } from "../types";
@@ -206,18 +207,52 @@ function batchIdentityKey(row: BatchIdentityRow): string {
   ]);
 }
 
-async function renameCollidingGuestProducts(
+type ProductIdentityRow = {
+  id: number;
+  name: string;
+  category: string | null;
+};
+
+function productIdentityKey(row: {
+  name: string;
+  category: string | null;
+}): string {
+  const normalize = (value: string | null | undefined) =>
+    (value ?? "").trim().toLowerCase();
+  return JSON.stringify([normalize(row.name), normalize(row.category)]);
+}
+
+/**
+ * Guest and account products with the same trimmed, case-insensitive name and
+ * category are duplicates. When none of their batches share a full batch
+ * identity, move the guest product's batches, purchases, and sales to the
+ * account product, delete the duplicate guest product, and report the account
+ * products whose stock needs recalculating.
+ *
+ * When any guest batch collides with an account batch on full identity
+ * (name/category/supplier/cost), keep the guest product separate and rename it
+ * with the " (guest)" suffix instead.
+ */
+async function mergeDuplicateGuestProductsAndRenameCollisions(
   txn: SQLiteDatabase,
   targetAccountId: string,
-): Promise<void> {
-  const guestRows = await txn.getAllAsync<{ id: number; name: string }>(
-    `SELECT id, name
+): Promise<number[]> {
+  const guestRows = await txn.getAllAsync<ProductIdentityRow>(
+    `SELECT id, name, category
      FROM products
      WHERE owner_id = ?
      ORDER BY created_at ASC, id ASC`,
     GUEST_OWNER_ID,
   );
-  if (guestRows.length === 0) return;
+  if (guestRows.length === 0) return [];
+
+  const accountRows = await txn.getAllAsync<ProductIdentityRow>(
+    `SELECT id, name, category
+     FROM products
+     WHERE owner_id = ?
+     ORDER BY created_at ASC, id ASC`,
+    targetAccountId,
+  );
 
   const accountBatches = await txn.getAllAsync<BatchIdentityRow>(
     `SELECT name, category, supplier, cost_price
@@ -225,8 +260,6 @@ async function renameCollidingGuestProducts(
      WHERE owner_id = ?`,
     targetAccountId,
   );
-  if (accountBatches.length === 0) return;
-
   const accountBatchKeys = new Set(accountBatches.map(batchIdentityKey));
   const guestBatches = await txn.getAllAsync<
     BatchIdentityRow & { product_id: number }
@@ -242,48 +275,93 @@ async function renameCollidingGuestProducts(
       collidingProductIds.add(batch.product_id);
     }
   }
-  if (collidingProductIds.size === 0) return;
 
-  const accountRows = await txn.getAllAsync<{ name: string }>(
-    "SELECT name FROM products WHERE owner_id = ?",
-    targetAccountId,
-  );
-  const reservedNames = new Set<string>();
-  for (const row of accountRows) {
-    reservedNames.add(row.name.toLowerCase());
-  }
-  for (const row of guestRows) {
-    if (!collidingProductIds.has(row.id)) {
+  if (collidingProductIds.size > 0) {
+    const reservedNames = new Set<string>();
+    for (const row of accountRows) {
       reservedNames.add(row.name.toLowerCase());
     }
-  }
-
-  for (const row of guestRows) {
-    if (!collidingProductIds.has(row.id)) continue;
-    const baseName = `${row.name} (guest)`;
-    let nextName = baseName;
-    if (reservedNames.has(nextName.toLowerCase())) {
-      let suffix = 2;
-      while (reservedNames.has(`${baseName} ${suffix}`.toLowerCase())) {
-        suffix += 1;
+    for (const row of guestRows) {
+      if (!collidingProductIds.has(row.id)) {
+        reservedNames.add(row.name.toLowerCase());
       }
-      nextName = `${baseName} ${suffix}`;
     }
-    reservedNames.add(nextName.toLowerCase());
+
+    for (const row of guestRows) {
+      if (!collidingProductIds.has(row.id)) continue;
+      const baseName = `${row.name} (guest)`;
+      let nextName = baseName;
+      if (reservedNames.has(nextName.toLowerCase())) {
+        let suffix = 2;
+        while (reservedNames.has(`${baseName} ${suffix}`.toLowerCase())) {
+          suffix += 1;
+        }
+        nextName = `${baseName} ${suffix}`;
+      }
+      reservedNames.add(nextName.toLowerCase());
+
+      await txn.runAsync(
+        "UPDATE products SET name = ? WHERE id = ? AND owner_id = ?",
+        nextName,
+        row.id,
+        GUEST_OWNER_ID,
+      );
+      await txn.runAsync(
+        "UPDATE stock_batches SET name = ? WHERE product_id = ? AND owner_id = ?",
+        nextName,
+        row.id,
+        GUEST_OWNER_ID,
+      );
+    }
+  }
+
+  const accountProductByKey = new Map<string, ProductIdentityRow>();
+  for (const row of accountRows) {
+    const key = productIdentityKey(row);
+    if (!accountProductByKey.has(key)) {
+      accountProductByKey.set(key, row);
+    }
+  }
+
+  const mergedAccountProductIds = new Set<number>();
+  for (const row of guestRows) {
+    if (collidingProductIds.has(row.id)) continue;
+    const match = accountProductByKey.get(productIdentityKey(row));
+    if (!match) continue;
 
     await txn.runAsync(
-      "UPDATE products SET name = ? WHERE id = ? AND owner_id = ?",
-      nextName,
+      `UPDATE stock_batches
+       SET product_id = ?
+       WHERE product_id = ? AND owner_id = ?`,
+      match.id,
       row.id,
       GUEST_OWNER_ID,
     );
     await txn.runAsync(
-      "UPDATE stock_batches SET name = ? WHERE product_id = ? AND owner_id = ?",
-      nextName,
+      `UPDATE purchase_entries
+       SET product_id = ?
+       WHERE product_id = ? AND owner_id = ?`,
+      match.id,
       row.id,
       GUEST_OWNER_ID,
     );
+    await txn.runAsync(
+      `UPDATE sales_entries
+       SET product_id = ?
+       WHERE product_id = ? AND owner_id = ?`,
+      match.id,
+      row.id,
+      GUEST_OWNER_ID,
+    );
+    await txn.runAsync(
+      "DELETE FROM products WHERE id = ? AND owner_id = ?",
+      row.id,
+      GUEST_OWNER_ID,
+    );
+    mergedAccountProductIds.add(match.id);
   }
+
+  return [...mergedAccountProductIds];
 }
 
 async function renameCollidingGuestCustomers(
@@ -333,10 +411,14 @@ async function renameCollidingGuestCustomers(
 
 /**
  * Moves every guest-owned business row to the target account in one
- * transaction. Colliding product/customer names rename only the imported
+ * transaction. Duplicate guest products with the same name and category merge
+ * into the matching account product unless any batch identity collides; those
+ * colliding products and colliding customer names rename only the imported
  * guest record, and linked guest udharo entries follow their customer's new
- * name; IDs, links, stock, balances, timestamps, and app settings stay
- * untouched. Repeated calls become no-ops after the first successful move.
+ * name. IDs, links, batches, balances, timestamps, and app settings stay
+ * untouched, except duplicate guest products are removed and the matching
+ * account product's aggregate stock is recalculated. Repeated calls become
+ * no-ops after the first successful move.
  */
 export async function importGuestDataToAccount(
   accountId: string,
@@ -347,7 +429,11 @@ export async function importGuestDataToAccount(
 
   await withExclusiveTransaction(db, async (txn) => {
     await assertNoImportCollisions(txn, targetAccountId);
-    await renameCollidingGuestProducts(txn, targetAccountId);
+    const mergedAccountProductIds =
+      await mergeDuplicateGuestProductsAndRenameCollisions(
+        txn,
+        targetAccountId,
+      );
     await renameCollidingGuestCustomers(txn, targetAccountId);
 
     for (const table of GUEST_IMPORT_TABLES) {
@@ -358,6 +444,10 @@ export async function importGuestDataToAccount(
         targetAccountId,
         GUEST_OWNER_ID,
       );
+    }
+
+    for (const productId of mergedAccountProductIds) {
+      await recalculateProductStock(txn, productId, targetAccountId);
     }
   });
 }

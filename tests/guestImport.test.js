@@ -1472,17 +1472,19 @@ test("prompt flags are per-account, Not now keeps guest data, and Settings impor
   expect(await guestImport.fetchGuestDataCounts()).toEqual(ZERO_COUNTS);
 });
 
-test("guest product rename requires a matching account batch on name, category, supplier, and cost", async () => {
+test("guest products merge on name and category unless a batch identity collides", async () => {
   const cases = [
     {
       name: "category differs",
       account: { productCategory: "Grocery" },
       guest: { productCategory: "Home" },
+      merges: false,
     },
     {
       name: "supplier differs",
       account: { productCategory: "Grocery", productSupplier: "Acme" },
       guest: { productCategory: "Grocery", productSupplier: "Other" },
+      merges: true,
     },
     {
       name: "cost differs",
@@ -1496,6 +1498,7 @@ test("guest product rename requires a matching account batch on name, category, 
         productSupplier: "Acme",
         productCost: 6,
       },
+      merges: true,
     },
   ];
 
@@ -1512,19 +1515,185 @@ test("guest product rename requires a matching account batch on name, category, 
 
     await guestImport.importGuestDataToAccount("account-a");
 
-    expect(
-      await activeAdapter.getFirstAsync(
-        "SELECT name, owner_id FROM products WHERE id = 10",
-      ),
-    ).toEqual({ name: "Same", owner_id: "account-a" });
-    expect(
-      await activeAdapter.getFirstAsync(
-        "SELECT name, owner_id FROM stock_batches WHERE id = 10",
-      ),
-    ).toEqual({ name: "Same", owner_id: "account-a" });
+    if (testCase.merges) {
+      expect(
+        await activeAdapter.getFirstAsync(
+          "SELECT id FROM products WHERE id = 10",
+        ),
+      ).toBeNull();
+      expect(
+        await activeAdapter.getFirstAsync(
+          "SELECT name, owner_id, product_id FROM stock_batches WHERE id = 10",
+        ),
+      ).toEqual({
+        name: "Same",
+        owner_id: "account-a",
+        product_id: 1,
+      });
+      expect(
+        await activeAdapter.getFirstAsync(
+          "SELECT stock_quantity FROM products WHERE id = 1",
+        ),
+      ).toEqual({ stock_quantity: 8 });
+      expect(
+        await activeAdapter.getFirstAsync(
+          "SELECT product_id, owner_id FROM sales_entries WHERE id = 100",
+        ),
+      ).toEqual({ product_id: 1, owner_id: "account-a" });
+      expect(
+        await activeAdapter.getFirstAsync(
+          "SELECT product_id, owner_id FROM purchase_entries WHERE id = 110",
+        ),
+      ).toEqual({ product_id: 1, owner_id: "account-a" });
+    } else {
+      expect(
+        await activeAdapter.getFirstAsync(
+          "SELECT name, owner_id, stock_quantity FROM products WHERE id = 10",
+        ),
+      ).toEqual({
+        name: "Same",
+        owner_id: "account-a",
+        stock_quantity: 4,
+      });
+      expect(
+        await activeAdapter.getFirstAsync(
+          "SELECT name, owner_id, product_id FROM stock_batches WHERE id = 10",
+        ),
+      ).toEqual({
+        name: "Same",
+        owner_id: "account-a",
+        product_id: 10,
+      });
+      expect(
+        await activeAdapter.getFirstAsync(
+          "SELECT stock_quantity FROM products WHERE id = 1",
+        ),
+      ).toEqual({ stock_quantity: 4 });
+    }
   }
 
-  // Matching is trimmed and case-insensitive on name/category/supplier.
+  // Product matching is trimmed and case-insensitive on name/category; the
+  // guest product's batches are moved and stock is recalculated.
+  await freshDatabase();
+  await seedMinimalOwner(
+    activeAdapter,
+    minimalAccountOptions({
+      productName: "Same",
+      productCategory: "Grocery",
+      productSupplier: "Acme",
+      productCost: 5,
+    }),
+  );
+  await seedMinimalOwner(
+    activeAdapter,
+    minimalGuestOptions({
+      productName: "same",
+      productCategory: " grocery ",
+      productSupplier: "Other",
+      productCost: 6,
+    }),
+  );
+  await activeAdapter.runAsync(
+    `INSERT INTO stock_batches
+       (id, owner_id, product_id, name, category, supplier, cost_price,
+        selling_price, received_quantity, current_quantity, removed_quantity,
+        created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    11,
+    "guest",
+    10,
+    "same",
+    "grocery",
+    "Second",
+    7,
+    12,
+    3,
+    3,
+    0,
+    "2025-01-04 00:00:00",
+    "2025-01-04 00:00:00",
+  );
+  await activeAdapter.runAsync(
+    `INSERT INTO products
+       (id, owner_id, name, category, price, cost_price, stock_quantity, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    12,
+    "guest",
+    "Same",
+    "Home",
+    10,
+    5,
+    2,
+    "2025-01-01 00:00:00",
+    "2025-01-01 00:00:00",
+  );
+  await activeAdapter.runAsync(
+    `INSERT INTO stock_batches
+       (id, owner_id, product_id, name, category, supplier, cost_price,
+        selling_price, received_quantity, current_quantity, removed_quantity,
+        created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    12,
+    "guest",
+    12,
+    "Same",
+    "Home",
+    null,
+    5,
+    10,
+    2,
+    2,
+    0,
+    "2025-01-01 00:00:00",
+    "2025-01-01 00:00:00",
+  );
+
+  await guestImport.importGuestDataToAccount("account-a");
+
+  expect(
+    await activeAdapter.getFirstAsync("SELECT id FROM products WHERE id = 10"),
+  ).toBeNull();
+  expect(
+    await activeAdapter.getFirstAsync(
+      `SELECT id, owner_id, product_id, name, category
+       FROM stock_batches WHERE id = 11`,
+    ),
+  ).toEqual({
+    id: 11,
+    owner_id: "account-a",
+    product_id: 1,
+    name: "same",
+    category: "grocery",
+  });
+  expect(
+    await activeAdapter.getFirstAsync(
+      "SELECT owner_id, product_id FROM stock_batches WHERE id = 10",
+    ),
+  ).toEqual({ owner_id: "account-a", product_id: 1 });
+  expect(
+    await activeAdapter.getFirstAsync(
+      "SELECT stock_quantity FROM products WHERE id = 1",
+    ),
+  ).toEqual({ stock_quantity: 11 });
+  expect(
+    await activeAdapter.getFirstAsync(
+      "SELECT owner_id, product_id, batch_id FROM sales_entries WHERE id = 100",
+    ),
+  ).toEqual({ owner_id: "account-a", product_id: 1, batch_id: 10 });
+  expect(
+    await activeAdapter.getFirstAsync(
+      "SELECT owner_id, product_id, batch_id FROM purchase_entries WHERE id = 110",
+    ),
+  ).toEqual({ owner_id: "account-a", product_id: 1, batch_id: 10 });
+  // Same name in a different category stays its own product.
+  expect(
+    await activeAdapter.getFirstAsync(
+      "SELECT owner_id, stock_quantity FROM products WHERE id = 12",
+    ),
+  ).toEqual({ owner_id: "account-a", stock_quantity: 2 });
+
+  // Exact matching identity is trimmed/case-insensitive on name, category,
+  // supplier, and cost; a match renames the product instead of merging.
   await freshDatabase();
   await seedMinimalOwner(
     activeAdapter,
@@ -1562,4 +1731,90 @@ test("guest product rename requires a matching account batch on name, category, 
       "SELECT name, owner_id FROM stock_batches WHERE id = 1",
     ),
   ).toEqual({ name: "Same", owner_id: "account-a" });
+  expect(
+    await activeAdapter.getFirstAsync(
+      "SELECT stock_quantity FROM products WHERE id = 1",
+    ),
+  ).toEqual({ stock_quantity: 4 });
+});
+
+test("any colliding guest batch prevents merging the guest product", async () => {
+  await freshDatabase();
+  await seedMinimalOwner(
+    activeAdapter,
+    minimalAccountOptions({
+      productName: "Same",
+      productCategory: "Grocery",
+      productSupplier: "Acme",
+      productCost: 5,
+    }),
+  );
+  await seedMinimalOwner(
+    activeAdapter,
+    minimalGuestOptions({
+      productName: "same",
+      productCategory: "Grocery",
+      productSupplier: "Other",
+      productCost: 6,
+    }),
+  );
+  // The guest product's first batch differs, but this second batch shares the
+  // account batch's full identity, so the whole product must stay separate.
+  await activeAdapter.runAsync(
+    `INSERT INTO stock_batches
+       (id, owner_id, product_id, name, category, supplier, cost_price,
+        selling_price, received_quantity, current_quantity, removed_quantity,
+        created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    11,
+    "guest",
+    10,
+    "same",
+    "Grocery",
+    "ACME",
+    5,
+    10,
+    1,
+    1,
+    0,
+    "2025-01-04 00:00:00",
+    "2025-01-04 00:00:00",
+  );
+
+  await guestImport.importGuestDataToAccount("account-a");
+
+  expect(
+    await activeAdapter.getFirstAsync(
+      "SELECT name, owner_id, stock_quantity FROM products WHERE id = 10",
+    ),
+  ).toEqual({ name: "same (guest)", owner_id: "account-a", stock_quantity: 4 });
+  expect(
+    await activeAdapter.getAllAsync(
+      `SELECT id, name, owner_id, product_id FROM stock_batches
+       WHERE id IN (10, 11) ORDER BY id`,
+    ),
+  ).toEqual([
+    {
+      id: 10,
+      name: "same (guest)",
+      owner_id: "account-a",
+      product_id: 10,
+    },
+    {
+      id: 11,
+      name: "same (guest)",
+      owner_id: "account-a",
+      product_id: 10,
+    },
+  ]);
+  expect(
+    await activeAdapter.getFirstAsync(
+      "SELECT owner_id, product_id FROM sales_entries WHERE id = 100",
+    ),
+  ).toEqual({ owner_id: "account-a", product_id: 10 });
+  expect(
+    await activeAdapter.getFirstAsync(
+      "SELECT stock_quantity FROM products WHERE id = 1",
+    ),
+  ).toEqual({ stock_quantity: 4 });
 });
