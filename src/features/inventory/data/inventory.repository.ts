@@ -74,6 +74,25 @@ function mapProduct(row: ProductRow): Product {
   };
 }
 
+/**
+ * Normalized names that belong to more than one catalog product. Displays use
+ * this to show a category only when two products share a name.
+ */
+export async function fetchDuplicateProductNames(): Promise<string[]> {
+  const db = getDatabase();
+  if (!db) return [];
+
+  const rows = await db.getAllAsync<{ name_key: string }>(
+    `SELECT lower(trim(name)) AS name_key
+     FROM products
+     WHERE owner_id = ?
+     GROUP BY lower(trim(name))
+     HAVING COUNT(*) > 1`,
+    getActiveOwnerId(),
+  );
+  return rows.map((row) => row.name_key);
+}
+
 export async function fetchProducts(): Promise<Product[]> {
   const db = getDatabase();
   if (!db) throw new Error("Database is not ready yet");

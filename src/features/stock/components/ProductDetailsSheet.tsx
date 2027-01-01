@@ -10,6 +10,7 @@ import { withAlpha } from "@/shared/constants/shadows";
 import { Spacing } from "@/shared/constants/spacing";
 import { FontSize, FontWeight } from "@/shared/constants/typography";
 import { formatCurrency } from "@/shared/utils/formatter";
+import { categoryDisplayLabel } from "@/shared/utils/productNames";
 
 import { LOW_STOCK_THRESHOLD } from "@/features/inventory/constants";
 import type { Product } from "@/features/inventory/types";
@@ -22,6 +23,8 @@ type ProductDetailsSheetProps = {
    * content while its native close animation runs.
    */
   product: Product | null;
+  /** Category is only needed when another product shares the same name. */
+  showCategory: boolean;
   isPresented: boolean;
   colors: PageColors;
   onDismiss: () => void;
@@ -58,6 +61,7 @@ function getStockStatus(stock: number, colors: PageColors) {
  */
 export const ProductDetailsSheet = memo(function ProductDetailsSheet({
   product,
+  showCategory,
   isPresented,
   colors,
   onDismiss,
@@ -119,9 +123,11 @@ export const ProductDetailsSheet = memo(function ProductDetailsSheet({
                 <Text style={styles.name} numberOfLines={2}>
                   {product.name}
                 </Text>
-                <Text style={styles.category}>
-                  {product.category ?? "No category"}
-                </Text>
+                {showCategory && (
+                  <Text style={styles.category}>
+                    {categoryDisplayLabel(product.category)}
+                  </Text>
+                )}
               </View>
               <View
                 style={[
@@ -168,7 +174,10 @@ export const ProductDetailsSheet = memo(function ProductDetailsSheet({
                       </Text>
                     </View>
                     <Text style={styles.batchMeta} numberOfLines={1}>
-                      {batch.category ?? "No category"} · Cost{" "}
+                      {showCategory ?
+                        `${categoryDisplayLabel(batch.category)} · `
+                      : ""}
+                      Cost{" "}
                       {batch.costPrice !== null ?
                         formatCurrency(batch.costPrice)
                       : "not set"}{" "}

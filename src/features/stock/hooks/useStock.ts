@@ -8,6 +8,7 @@ import { useSQLite } from "@/shared/hooks/useSQLite";
 
 import {
   fetchBatchesForProduct,
+  fetchInStockBatches,
   fetchStockDeliveries,
   previewStockIn,
   submitStockIn,
@@ -17,6 +18,7 @@ import type { StockInInput } from "../types";
 export const stockQueryKeys = {
   all: ["stock"] as const,
   deliveries: (limit: number) => ["stock", "deliveries", limit] as const,
+  inStockBatches: ["stock", "batches", "in-stock"] as const,
   batchesForProduct: (productId: number | undefined) =>
     ["stock", "batches", productId ?? "all"] as const,
 };
@@ -52,6 +54,16 @@ export function useBatchesForProduct(
     queryKey: stockQueryKeys.batchesForProduct(productId),
     queryFn: () => fetchBatchesForProduct(productId),
     enabled: enabled && ready && db !== null,
+  });
+}
+
+/** In-stock batches available for selection on the Sales form. */
+export function useInStockBatches() {
+  const { db, ready } = useSQLite();
+  return useQuery({
+    queryKey: stockQueryKeys.inStockBatches,
+    queryFn: fetchInStockBatches,
+    enabled: ready && db !== null,
   });
 }
 

@@ -13,6 +13,7 @@ Reusable helper functions used by two or more features. Feature-specific helpers
 | `formatter.ts` | `formatCurrency`, `formatNumber`, `formatPercentage` | General display formatting |
 | `haptics.ts` | `hapticSelection`, `hapticSuccess`, `hapticWarning`, `hapticError`, `hapticImpact`, `hapticDestructive` | Fire-and-forget haptic feedback with silent failure on unsupported devices |
 | `logger.ts` | `logger.debug/info/warn/error` | App-wide logger; output is suppressed outside development |
+| `productNames.ts` | `normalizeProductName`, `buildDuplicateNameSet`, `categoryDisplayLabel` | Product-name matching and duplicate-name category display helpers |
 | `uuid.ts` | `generateUuid()` | Client UUID generation via `expo-crypto` |
 | `validation.ts` | `optionalText`, `requiredText`, `positiveNumber`, `nonNegativeNumber`, `amountString`, `zodErrorMessages` | Lightweight Zod helpers shared by forms |
 

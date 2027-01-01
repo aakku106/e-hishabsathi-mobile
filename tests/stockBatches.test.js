@@ -47,6 +47,8 @@ const dashboardRepo = await import(
   "../src/features/dashboard/data/dashboard.repository.ts"
 );
 const dateUtils = await import("../src/shared/utils/date.ts");
+const salesBatchUtils = await import("../src/features/sales/utils/batches.ts");
+const productNameUtils = await import("../src/shared/utils/productNames.ts");
 
 async function freshDatabase() {
   if (sqlite.getDatabase()) await sqlite.closeDatabase();
@@ -984,6 +986,7 @@ test("free-text sales when strict inventory is off create no product or batch an
       costPrice: null,
     }),
   ]);
+  expect((await dashboardRepo.fetchDashboardData("today")).unknownCostCount).toBe(1);
   expect(await countRows("products")).toBe(0);
   expect(await countRows("stock_batches")).toBe(0);
   expect(await countRows("stock_deliveries")).toBe(0);
@@ -992,6 +995,7 @@ test("free-text sales when strict inventory is off create no product or batch an
     totalSales: 60,
     totalCost: 0,
     profit: 60,
+    unknownCostCount: 1,
   });
 
   await expect(
@@ -1049,6 +1053,7 @@ test("free-text sales when strict inventory is off create no product or batch an
     totalSales: 100,
     totalCost: 20,
     profit: 80,
+    unknownCostCount: 1,
   });
 });
 
@@ -1348,7 +1353,10 @@ test("entering a missing cost for the first time after a sale does not use a cor
     requireInventory: true,
   });
   expect((await salesRepo.fetchSalesEntries())[0].costPrice).toBeNull();
-  expect((await dashboardRepo.fetchProfitSummary()).totalCost).toBe(0);
+  const unknownCostProfit = await dashboardRepo.fetchProfitSummary();
+  expect(unknownCostProfit.totalCost).toBe(0);
+  expect(unknownCostProfit.unknownCostCount).toBe(1);
+  expect((await dashboardRepo.fetchDashboardData("today")).unknownCostCount).toBe(1);
 
   const purchaseId = stocked.purchaseIds[0];
   await stockRepo.correctBatch(batchId, {
@@ -1363,6 +1371,8 @@ test("entering a missing cost for the first time after a sale does not use a cor
     currentQuantity: 5,
     postSaleCostCorrections: 0,
   });
+  expect((await dashboardRepo.fetchProfitSummary()).unknownCostCount).toBe(0);
+  expect((await dashboardRepo.fetchDashboardData("today")).unknownCostCount).toBe(0);
   expect((await salesRepo.fetchSalesEntries())[0].costPrice).toBe(7);
   expect((await purchaseRepo.fetchPurchaseEntries())[0]).toMatchObject({
     quantity: 6,
@@ -1443,6 +1453,7 @@ test("cost correction updates the batch, all delivery purchase rows, and past sa
     totalSales: 60,
     totalCost: 30,
     profit: 30,
+    unknownCostCount: 0,
   });
 
   await stockRepo.correctBatch(batchId, {
@@ -1478,6 +1489,7 @@ test("cost correction updates the batch, all delivery purchase rows, and past sa
     totalSales: 60,
     totalCost: 45,
     profit: 15,
+    unknownCostCount: 0,
   });
 
   const auditAfterFirst = await stockRepo.fetchBatchAuditLog(batchId);
@@ -1848,6 +1860,7 @@ test("removal is capped at current stock, requires a reason, records audit, and 
     totalSales: 0,
     totalCost: 0,
     profit: 0,
+    unknownCostCount: 0,
   });
 
   await stockRepo.removeStock(batchId, { quantity: 2, reason: "damaged" });
@@ -1876,6 +1889,7 @@ test("removal is capped at current stock, requires a reason, records audit, and 
     totalSales: 0,
     totalCost: 0,
     profit: 0,
+    unknownCostCount: 0,
   });
 
   await expect(
@@ -2386,6 +2400,229 @@ test("stock search matches product name, category, batch supplier, and exposes b
     ["Sugar", "Grocery"],
     ["Rice", "Grain"],
   ]);
+});
+
+test("sales batch helpers select oldest, reject ambiguous names, omit cost, and plan explicit splits", () => {
+  const base = {
+    productId: 1,
+    category: "Grocery",
+    supplier: "Acme",
+    sellingPrice: 20,
+    currentQuantity: 3,
+    costPrice: 11,
+  };
+  const batches = [
+    salesBatchUtils.toSalesBatchOption({
+      ...base,
+      id: 1,
+      name: "Tea",
+      currentQuantity: 0,
+      createdAt: "2027-01-01 09:00:00",
+    }),
+    salesBatchUtils.toSalesBatchOption({
+      ...base,
+      id: 2,
+      name: "Tea",
+      createdAt: "2027-01-03 09:00:00",
+    }),
+    salesBatchUtils.toSalesBatchOption({
+      ...base,
+      id: 3,
+      name: "Tea",
+      createdAt: "2027-01-02 09:00:00",
+    }),
+  ];
+
+  // Cost is intentionally omitted from the sale-screen batch shape.
+  expect("costPrice" in batches[0]).toBe(false);
+  expect(batches.map((batch) => batch.id)).toEqual([1, 2, 3]);
+
+  // Only in-stock batches resolve, matching trimmed/case-insensitive names;
+  // the oldest delivery is preselected.
+  expect(salesBatchUtils.findInStockBatchesByName(batches, " tea ").map((b) => b.id)).toEqual([
+    3, 2,
+  ]);
+  expect(
+    salesBatchUtils.resolveOldestBatchForTypedName(batches, " TEA ")?.id,
+  ).toBe(3);
+
+  // Same-named products in different categories are ambiguous by name alone.
+  const duplicateProductBatches = [
+    ...batches,
+    salesBatchUtils.toSalesBatchOption({
+      ...base,
+      id: 4,
+      productId: 2,
+      name: "Tea",
+      category: "Drinks",
+      createdAt: "2027-01-04 09:00:00",
+    }),
+  ];
+  expect(
+    salesBatchUtils.resolveOldestBatchForTypedName(duplicateProductBatches, "Tea"),
+  ).toBeNull();
+
+  // Over-stock is never split silently: planning reports the available amount
+  // and the other batch, and only offers unused batches.
+  const plan = salesBatchUtils.planBatchSplit({
+    batches: duplicateProductBatches,
+    productName: "Tea",
+    currentBatchId: 3,
+    requestedQuantity: 5,
+    availableQuantity: 3,
+    usedBatchIds: [3],
+  });
+  expect(plan).toMatchObject({
+    currentQuantity: 3,
+    remainingQuantity: 2,
+    nextBatch: expect.objectContaining({ id: 2 }),
+  });
+  // A split never crosses into a different same-named product (category).
+  expect(
+    salesBatchUtils.planBatchSplit({
+      batches: duplicateProductBatches.filter((batch) => batch.id !== 2),
+      productName: "Tea",
+      currentBatchId: 3,
+      requestedQuantity: 5,
+      availableQuantity: 3,
+      usedBatchIds: [3],
+    })?.nextBatch,
+  ).toBeNull();
+  expect(
+    salesBatchUtils.planBatchSplit({
+      batches,
+      productName: "Tea",
+      currentBatchId: 3,
+      requestedQuantity: 5,
+      availableQuantity: 3,
+      usedBatchIds: [3, 2],
+    })?.nextBatch,
+  ).toBeNull();
+  expect(
+    salesBatchUtils.planBatchSplit({
+      batches,
+      productName: "Tea",
+      currentBatchId: 3,
+      requestedQuantity: 3,
+      availableQuantity: 3,
+    }),
+  ).toBeNull();
+
+  // Duplicate-name category display helpers normalize case and trim.
+  expect([...productNameUtils.buildDuplicateNameSet(["Tea", " tea ", "Sugar"])]).toEqual([
+    "tea",
+  ]);
+  expect(productNameUtils.categoryDisplayLabel("  Grocery ")).toBe("Grocery");
+  expect(productNameUtils.categoryDisplayLabel(null)).toBe("No category");
+});
+
+test("same-name products stay distinct, duplicate-name lookup is owner-scoped, and udharo sales use the selected batch", async () => {
+  await freshDatabase();
+
+  const stocked = await submitStockIn([
+    {
+      name: "Oil",
+      category: "Hair",
+      quantity: 3,
+      costPrice: 10,
+      sellingPrice: 20,
+    },
+    {
+      name: "Oil",
+      category: "Kitchen",
+      quantity: 4,
+      costPrice: 15,
+      sellingPrice: 25,
+    },
+  ]);
+  expect(await inventoryRepo.fetchDuplicateProductNames()).toEqual(["oil"]);
+
+  const batches = await stockRepo.fetchInStockBatches();
+  expect(batches).toHaveLength(2);
+  const hairBatch = batches.find((batch) => batch.category === "Hair");
+  const kitchenBatch = batches.find((batch) => batch.category === "Kitchen");
+  expect(hairBatch?.productId).not.toBe(kitchenBatch?.productId);
+
+  // Udharo sales follow the same batch selection, stock, price, and cost rules
+  // as cash sales.
+  await salesRepo.createSalesBatch({
+    items: [
+      {
+        product: "Oil",
+        batchId: kitchenBatch.id,
+        quantity: 2,
+        price: 25,
+        amount: 50,
+      },
+    ],
+    paymentType: "udharo",
+    customer: "Sita",
+    requireInventory: true,
+  });
+  await salesRepo.createSalesBatch({
+    items: [
+      {
+        product: "Oil",
+        batchId: hairBatch.id,
+        quantity: 1,
+        price: 20,
+        amount: 20,
+      },
+    ],
+    paymentType: "cash",
+    requireInventory: true,
+  });
+
+  expect(await getBatch(kitchenBatch.id)).toMatchObject({ currentQuantity: 2 });
+  expect(await getBatch(hairBatch.id)).toMatchObject({ currentQuantity: 2 });
+  const sales = await salesRepo.fetchSalesEntries();
+  expect(sales).toHaveLength(2);
+  expect(sales.find((row) => row.batchId === kitchenBatch.id)).toMatchObject({
+    product: "Oil",
+    category: "Kitchen",
+    quantity: 2,
+    price: 25,
+    costPrice: 15,
+    customer: "Sita",
+  });
+  expect(sales.find((row) => row.batchId === hairBatch.id)).toMatchObject({
+    product: "Oil",
+    category: "Hair",
+    costPrice: 10,
+  });
+  const udharo = await activeAdapter.getFirstAsync(
+    "SELECT name, amount FROM udharo_entries WHERE owner_id = ?",
+    "account-a",
+  );
+  expect(udharo).toEqual({ name: "Sita", amount: 50 });
+
+  // A free-text sale still cannot bypass either in-stock same-name product.
+  await expect(
+    salesRepo.createSalesBatch({
+      items: [{ product: " oil ", quantity: 1, price: 20, amount: 20 }],
+      paymentType: "cash",
+      requireInventory: false,
+    }),
+  ).rejects.toThrow("has stock; choose its batch");
+
+  // Another owner with a single product named Oil has no duplicate-name match,
+  // and only sees their own in-stock batch.
+  ownership.setActiveOwnerId("account-b");
+  const bStock = await submitStockIn([
+    {
+      name: "Oil",
+      category: "Other",
+      quantity: 1,
+      costPrice: 5,
+      sellingPrice: 9,
+    },
+  ]);
+  expect(await inventoryRepo.fetchDuplicateProductNames()).toEqual([]);
+  expect((await stockRepo.fetchInStockBatches()).map((batch) => batch.id)).toEqual([
+    bStock.batchIds[0],
+  ]);
+  ownership.setActiveOwnerId("account-a");
+  expect(await inventoryRepo.fetchDuplicateProductNames()).toEqual(["oil"]);
 });
 
 test("stock in rejects duplicate batch rows with different selling prices", async () => {

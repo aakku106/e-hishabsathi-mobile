@@ -122,6 +122,7 @@ export default function DashboardOverview() {
     stats,
     bars,
     trend,
+    unknownCostCount,
     isLoading,
     isFetching,
     error,
@@ -260,6 +261,14 @@ export default function DashboardOverview() {
             </View>
           );
         })}
+        {unknownCostCount > 0 && (
+          <Text style={styles.profitNote}>
+            {t(
+              "Some sales have unknown cost; profit counts them as zero cost",
+            )}{" "}
+            ({unknownCostCount})
+          </Text>
+        )}
         {!!error && (
           <View style={styles.dataError}>
             <Text style={styles.dataErrorText}>
@@ -459,6 +468,14 @@ function createStyles(colors: typeof Colors_DashboardPage, tier: DeviceTier) {
   dataStatusText: {
     color: colors.textMuted,
     fontSize: FontSize.sm,
+  },
+  profitNote: {
+    width: "100%",
+    marginTop: -(Spacing.sm),
+    color: colors.textMuted,
+    fontSize: FontSize.xs,
+    fontWeight: FontWeight.medium,
+    lineHeight: 16,
   },
   dataError: {
     width: "100%",

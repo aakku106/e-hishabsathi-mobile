@@ -22,10 +22,6 @@ import {
   DropdownOption,
 } from "@/shared/components/DatePicker/DropDown";
 import { LabeledInput } from "@/shared/components/Input/LabledInput";
-import {
-  ProductPicker,
-  type PickerProduct,
-} from "@/shared/components/ProductPicker/ProductPicker";
 import { Colors_SalesPage, getThemedColors } from "@/shared/constants/colors";
 import { BorderWidth, Radius } from "@/shared/constants/radius";
 import { boxShadow, tierBoxShadow } from "@/shared/constants/shadows";
@@ -35,11 +31,21 @@ import { useTheme } from "@/providers/ThemeProvider";
 import { useCopy } from "@/shared/i18n";
 import { useDeviceTier, type DeviceTier } from "@/shared/utils/deviceTier";
 import { formatCurrency } from "@/shared/utils/formatter";
-import { hapticError, hapticSuccess } from "@/shared/utils/haptics";
+import {
+  hapticError,
+  hapticSelection,
+  hapticSuccess,
+} from "@/shared/utils/haptics";
+import {
+  buildDuplicateNameSet,
+  categoryDisplayLabel,
+  normalizeProductName,
+} from "@/shared/utils/productNames";
 import { useSettingsStore } from "@/store/settings.store";
 
 import { AIAssistant } from "@/features/ai/components/AIAssistant";
-import { useProducts } from "@/features/inventory/hooks/useInventory";
+import { useDuplicateProductNames } from "@/features/inventory/hooks/useInventory";
+import { useInStockBatches } from "@/features/stock/hooks/useStock";
 
 import {
   useCreateSalesBatch,
@@ -47,10 +53,18 @@ import {
   useSalesSummary,
 } from "../hooks/useSalesEntries";
 import {
+  findInStockBatchesByName,
+  planBatchSplit,
+  resolveOldestBatchForTypedName,
+  toSalesBatchOption,
+  type SalesBatchOption,
+} from "../utils/batches";
+import {
   CreateSalesEntryFormValues,
   CreateSalesEntrySchema,
 } from "../validation";
 import type { SalesEntry } from "../types";
+import { SalesBatchPicker } from "./SalesBatchPicker";
 import {
   SalesSuccessFeedback,
   type SalesSuccessFeedbackData,
@@ -148,6 +162,7 @@ type ProductDraft = {
   id: string;
   product: string;
   productId: number | null;
+  batchId: number | null;
   stock: number | null;
   quantity: string;
   price: string;
@@ -173,6 +188,7 @@ export default function SalesEntryForm() {
     id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
     product: "",
     productId: null,
+    batchId: null,
     stock: null,
     quantity: "",
     price: "",
@@ -190,6 +206,7 @@ export default function SalesEntryForm() {
   const [listeningProductId, setListeningProductId] = useState<string | null>(
     null,
   );
+  const [saveError, setSaveError] = useState<string | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
 
   useEffect(() => {
@@ -201,7 +218,20 @@ export default function SalesEntryForm() {
 
   const { data: entries = [], isLoading } = useSalesEntries();
   const { data: summary } = useSalesSummary();
-  const { data: inventory = [] } = useProducts();
+  const { data: rawBatches } = useInStockBatches();
+  const { data: duplicateNames = [] } = useDuplicateProductNames();
+  const batches = useMemo<SalesBatchOption[]>(
+    () => (rawBatches ?? []).map(toSalesBatchOption),
+    [rawBatches],
+  );
+  const batchById = useMemo(
+    () => new Map(batches.map((batch) => [batch.id, batch])),
+    [batches],
+  );
+  const duplicateNameKeys = useMemo(
+    () => buildDuplicateNameSet(duplicateNames),
+    [duplicateNames],
+  );
   const createSale = useCreateSalesBatch();
   const salesStrictInventory = useSettingsStore(
     (state) => state.salesStrictInventory,
@@ -217,6 +247,16 @@ export default function SalesEntryForm() {
     setSuccessFeedback((current) => (current?.id === id ? null : current));
   }, []);
 
+  const clearFieldError = (rowId: string, field: string) => {
+    const key = `${rowId}.${field}`;
+    setErrors((previous) => {
+      if (!(key in previous)) return previous;
+      const next = { ...previous };
+      delete next[key];
+      return next;
+    });
+  };
+
   const handleExtraDetailSelect = (id: string, selected: DropdownOption) => {
     setProducts((prev) =>
       prev.map((p) =>
@@ -230,50 +270,134 @@ export default function SalesEntryForm() {
     field: string,
     value: string | DropdownOption | null,
   ) => {
+    setSaveError(null);
+    setProducts((prev) =>
+      prev.map((p) => (p.id === id ? ({ ...p, [field]: value } as ProductDraft) : p)),
+    );
+    if (typeof value === "string" || value === null) {
+      clearFieldError(id, field);
+    }
+  };
+
+  /**
+   * Typing or voice entry resolves the oldest in-stock batch for an exact
+   * product name when that name belongs to a single catalog product. Multiple
+   * products sharing a name stay ambiguous and require an explicit pick.
+   */
+  const handleProductNameChange = (id: string, text: string) => {
+    setSaveError(null);
     setProducts((prev) =>
       prev.map((p) => {
         if (p.id !== id) return p;
-        if (field === "product") {
-          // Link automatically when the typed name matches inventory exactly;
-          // otherwise the repository resolves (or creates) it by name on save.
-          const text = typeof value === "string" ? value : "";
-          const match = inventory.find(
-            (product) =>
-              product.name.toLowerCase() === text.trim().toLowerCase(),
-          );
+        const currentBatchId = p.batchId;
+        const currentBatch =
+          currentBatchId != null ? batchById.get(currentBatchId) : undefined;
+        if (
+          currentBatch &&
+          normalizeProductName(currentBatch.name) ===
+            normalizeProductName(text)
+        ) {
+          return { ...p, product: text };
+        }
+        const resolved = resolveOldestBatchForTypedName(batches, text);
+        if (resolved) {
           return {
             ...p,
-            product: text,
-            productId: match?.id ?? null,
-            stock: match?.stockQuantity ?? null,
+            product: resolved.name,
+            productId: resolved.productId,
+            batchId: resolved.id,
+            stock: resolved.currentQuantity,
+            price: String(resolved.sellingPrice),
           };
         }
-        return { ...p, [field]: value } as ProductDraft;
+        return {
+          ...p,
+          product: text,
+          productId: null,
+          batchId: null,
+          stock: null,
+        };
       }),
     );
+    clearFieldError(id, "product");
+    clearFieldError(id, "quantity");
   };
 
-  const handleSelectProduct = (id: string, product: PickerProduct) => {
+  const handleSelectBatch = (id: string, batch: SalesBatchOption) => {
+    setSaveError(null);
     setProducts((prev) =>
       prev.map((p) =>
         p.id === id ?
           {
             ...p,
-            product: product.name,
-            productId: product.id,
-            stock: product.stockQuantity,
-            price: p.price.trim() ? p.price : String(product.price),
+            product: batch.name,
+            productId: batch.productId,
+            batchId: batch.id,
+            stock: batch.currentQuantity,
+            price: String(batch.sellingPrice),
           }
         : p,
       ),
     );
+    clearFieldError(id, "product");
+    clearFieldError(id, "quantity");
+  };
+
+  /**
+   * Explicit over-stock action: keep what the chosen batch has, and add a new
+   * line for the remaining quantity on another in-stock batch. Never automatic.
+   */
+  const handleAddRemainingFromAnotherBatch = (id: string) => {
+    const row = products.find((p) => p.id === id);
+    const selectedBatch =
+      row?.batchId != null ? batchById.get(row.batchId) ?? null : null;
+    if (!row || !selectedBatch) return;
+    const plan = planBatchSplit({
+      batches,
+      productName: selectedBatch.name,
+      currentBatchId: selectedBatch.id,
+      requestedQuantity: Number(row.quantity) || 0,
+      availableQuantity: selectedBatch.currentQuantity,
+      usedBatchIds: products.flatMap((p) =>
+        p.batchId != null ? [p.batchId] : [],
+      ),
+    });
+    if (!plan?.nextBatch) return;
+
+    setSaveError(null);
+    hapticSelection();
+    const nextBatch = plan.nextBatch;
+    setProducts((prev) => {
+      const index = prev.findIndex((p) => p.id === id);
+      if (index === -1) return prev;
+      const currentRow: ProductDraft = {
+        ...prev[index],
+        quantity: String(plan.currentQuantity),
+        stock: selectedBatch.currentQuantity,
+      };
+      const nextRow: ProductDraft = {
+        ...emptyProduct(),
+        product: nextBatch.name,
+        productId: nextBatch.productId,
+        batchId: nextBatch.id,
+        stock: nextBatch.currentQuantity,
+        quantity: String(plan.remainingQuantity),
+        price: String(nextBatch.sellingPrice),
+      };
+      const nextRows = [...prev];
+      nextRows.splice(index, 1, currentRow, nextRow);
+      return nextRows;
+    });
+    setErrors({});
   };
 
   const handleAddProduct = () => {
+    setSaveError(null);
     setProducts((prev) => [...prev, emptyProduct()]);
   };
 
   const handleRemoveProduct = (id: string) => {
+    setSaveError(null);
     setProducts((prev) => prev.filter((p) => p.id !== id));
   };
 
@@ -288,6 +412,7 @@ export default function SalesEntryForm() {
   const handleReset = () => {
     setProducts([emptyProduct()]);
     setErrors({});
+    setSaveError(null);
     setPaymentType("cash");
     setCustomer("");
   };
@@ -355,13 +480,15 @@ export default function SalesEntryForm() {
         /product\s*(?:is|called)?\s*([\w -]+?)(?=\s+price|\s+quantity|$)/i,
       );
 
+      // Resolve the spoken product first so its batch price prefill does not
+      // overwrite a price that was explicitly spoken in the same phrase.
+      if (productMatch) {
+        handleProductNameChange(id, productMatch[1].trim());
+      } else if (!quantityMatch && !priceMatch) {
+        handleProductNameChange(id, transcript);
+      }
       if (quantityMatch) handleUpdateProduct(id, "quantity", quantityMatch[1]);
       if (priceMatch) handleUpdateProduct(id, "price", priceMatch[1]);
-      if (productMatch)
-        handleUpdateProduct(id, "product", productMatch[1].trim());
-      if (!quantityMatch && !priceMatch && !productMatch) {
-        handleUpdateProduct(id, "product", transcript);
-      }
     };
     recognitionRef.current = recognition;
     recognition.start();
@@ -370,10 +497,12 @@ export default function SalesEntryForm() {
   const handleSaveSale = () => {
     const validated: CreateSalesEntryFormValues[] = [];
     const fieldErrors: Record<string, string> = {};
+    const requestedByBatch = new Map<number, number>();
 
     for (const item of products) {
       const parsed = CreateSalesEntrySchema.safeParse({
         product: item.product,
+        batchId: item.batchId,
         quantity: item.quantity || "0",
         price: item.price || "0",
         amount: (Number(item.quantity) || 0) * (Number(item.price) || 0),
@@ -389,12 +518,34 @@ export default function SalesEntryForm() {
           if (key && !fieldErrors[key]) fieldErrors[key] = issue.message;
         }
       } else {
-        // The Sales page setting gates on-inventory selling; a product that was
-        // only typed in (no linked inventory row) is rejected at this step.
-        if (salesStrictInventory && item.productId === null) {
+        const batch =
+          item.batchId != null ? batchById.get(item.batchId) ?? null : null;
+        if (item.batchId != null && !batch) {
+          fieldErrors[`${item.id}.product`] = t("Select an in-stock batch");
+        } else if (!batch && salesStrictInventory) {
+          // The Sales page setting requires every line to sell from an
+          // in-stock batch. Free text is only allowed when the setting is off.
           fieldErrors[`${item.id}.product`] = t(
             "This product is not in Inventory",
           );
+        } else if (
+          !batch &&
+          findInStockBatchesByName(batches, item.product).length > 0
+        ) {
+          // Even with strict inventory off, a free-text sale may not bypass a
+          // name that has stock; the seller must pick its batch explicitly.
+          fieldErrors[`${item.id}.product`] = t("Select an in-stock batch");
+        } else if (batch) {
+          const nextTotal =
+            (requestedByBatch.get(batch.id) ?? 0) + parsed.data.quantity;
+          requestedByBatch.set(batch.id, nextTotal);
+          if (
+            parsed.data.quantity > batch.currentQuantity ||
+            nextTotal > batch.currentQuantity
+          ) {
+            fieldErrors[`${item.id}.quantity`] =
+              `Only ${batch.currentQuantity} in stock for "${batch.name}"`;
+          }
         }
         validated.push(parsed.data);
       }
@@ -418,11 +569,13 @@ export default function SalesEntryForm() {
     const savedCustomer =
       savedPaymentType === "udharo" ? customer.trim() : null;
 
+    setSaveError(null);
     createSale.mutate(
       {
         items: validated.map((data, index) => ({
           ...data,
           productId: products[index]?.productId ?? null,
+          batchId: products[index]?.batchId ?? null,
         })),
         customer: savedCustomer,
         paymentType: savedPaymentType,
@@ -445,7 +598,14 @@ export default function SalesEntryForm() {
           }
           handleReset();
         },
-        onError: hapticError,
+        onError: (error) => {
+          hapticError();
+          setSaveError(
+            error instanceof Error ?
+              error.message
+            : t("Could not save the entry. Please try again."),
+          );
+        },
       },
     );
   };
@@ -533,6 +693,21 @@ export default function SalesEntryForm() {
             const hasExtraDetail = !!p.extraDetail?.value;
             const isColor = p.extraDetail?.value === "color";
             const selectedColorValue = p.selectedColor.value;
+            const selectedBatch =
+              p.batchId != null ? batchById.get(p.batchId) ?? null : null;
+            const splitPlan =
+              selectedBatch ?
+                planBatchSplit({
+                  batches,
+                  productName: selectedBatch.name,
+                  currentBatchId: selectedBatch.id,
+                  requestedQuantity: Number(p.quantity) || 0,
+                  availableQuantity: selectedBatch.currentQuantity,
+                  usedBatchIds: products.flatMap((row) =>
+                    row.batchId != null ? [row.batchId] : [],
+                  ),
+                })
+              : null;
 
             return (
               <View key={p.id} style={styles.productCard}>
@@ -583,21 +758,26 @@ export default function SalesEntryForm() {
 
                 <View style={styles.fieldRow}>
                   <View style={styles.fieldContent}>
-                    <ProductPicker
+                    <SalesBatchPicker
                       label={t("Product")}
                       placeholder={t("Enter Product name")}
                       value={p.product}
-                      onChangeText={(v) =>
-                        handleUpdateProduct(p.id, "product", v)
-                      }
-                      products={inventory}
-                      onSelectProduct={(product) =>
-                        handleSelectProduct(p.id, product)
-                      }
-                      stockQuantity={p.stock}
+                      onChangeText={(v) => handleProductNameChange(p.id, v)}
+                      batches={batches}
+                      selectedBatch={selectedBatch}
+                      duplicateNameKeys={duplicateNameKeys}
                       requestedQuantity={Number(p.quantity) || 0}
+                      onSelectBatch={(batch) =>
+                        handleSelectBatch(p.id, batch)
+                      }
+                      onAddRemainingFromAnotherBatch={() =>
+                        handleAddRemainingFromAnotherBatch(p.id)
+                      }
+                      canAddRemainingFromAnotherBatch={!!splitPlan?.nextBatch}
+                      remainingQuantity={splitPlan?.remainingQuantity ?? 0}
                       mutedColor={colors.textMuted}
                       dangerColor={colors.danger}
+                      primaryColor={colors.primary}
                       labelColor={colors.textPrimary}
                       inputBgColor={colors.inputBG}
                       borderColor={colors.border}
@@ -877,10 +1057,8 @@ export default function SalesEntryForm() {
             </TouchableOpacity>
           </View>
 
-          {createSale.isError && (
-            <Text style={styles.errorText}>
-              Could not save the entry. Please try again.
-            </Text>
+          {!!saveError && (
+            <Text style={styles.errorText}>{saveError}</Text>
           )}
         </View>
 
@@ -922,6 +1100,9 @@ export default function SalesEntryForm() {
                   key={entry.id}
                   entry={entry}
                   isLast={index === entries.length - 1}
+                  showCategory={duplicateNameKeys.has(
+                    normalizeProductName(entry.product),
+                  )}
                   colors={colors}
                   styles={styles}
                 />
@@ -945,6 +1126,7 @@ export default function SalesEntryForm() {
 type SalesEntryRowProps = {
   entry: SalesEntry;
   isLast: boolean;
+  showCategory: boolean;
   colors: typeof Colors_SalesPage;
   styles: ReturnType<typeof createStyles>;
 };
@@ -956,6 +1138,7 @@ type SalesEntryRowProps = {
 const SalesEntryRow = memo(function SalesEntryRow({
   entry,
   isLast,
+  showCategory,
   colors,
   styles,
 }: SalesEntryRowProps) {
@@ -981,6 +1164,9 @@ const SalesEntryRow = memo(function SalesEntryRow({
             />
           )}
           <Text style={styles.entryMeta}>
+            {showCategory ?
+              `${categoryDisplayLabel(entry.category)} · `
+            : ""}
             Qty {entry.quantity} × {formatCurrency(entry.price)}
             {entry.extraDetail ? ` · ${entry.extraDetail}` : ""}
           </Text>

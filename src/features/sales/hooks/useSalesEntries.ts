@@ -41,6 +41,7 @@ export function useCreateSalesEntry() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: salesQueryKeys.all });
       queryClient.invalidateQueries({ queryKey: ["inventory"] });
+      queryClient.invalidateQueries({ queryKey: ["stock"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     },
   });
@@ -52,10 +53,11 @@ export function useCreateSalesBatch() {
   return useMutation({
     mutationFn: (input: CreateSalesBatchInput) => createSalesBatch(input),
     onSuccess: () => {
-      // A checkout moves inventory, may create an udharo receivable, and
-      // changes the dashboard totals.
+      // A checkout moves inventory (including in-stock batch options), may
+      // create an udharo receivable, and changes the dashboard totals.
       queryClient.invalidateQueries({ queryKey: salesQueryKeys.all });
       queryClient.invalidateQueries({ queryKey: ["inventory"] });
+      queryClient.invalidateQueries({ queryKey: ["stock"] });
       queryClient.invalidateQueries({ queryKey: ["udharo"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     },
@@ -70,6 +72,7 @@ export function useDeleteSalesEntry() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: salesQueryKeys.all });
       queryClient.invalidateQueries({ queryKey: ["inventory"] });
+      queryClient.invalidateQueries({ queryKey: ["stock"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     },
   });

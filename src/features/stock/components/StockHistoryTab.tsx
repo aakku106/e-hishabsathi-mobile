@@ -19,6 +19,13 @@ import { useSettingsStore } from "@/store/settings.store";
 import type { DeviceTier } from "@/shared/utils/deviceTier";
 import { formatBsDate, formatDate } from "@/shared/utils/date";
 import { formatCurrency } from "@/shared/utils/formatter";
+import {
+  buildDuplicateNameSet,
+  categoryDisplayLabel,
+  normalizeProductName,
+} from "@/shared/utils/productNames";
+
+import { useDuplicateProductNames } from "@/features/inventory/hooks/useInventory";
 
 import { useStockDeliveries } from "../hooks/useStock";
 import type { StockDelivery } from "../types";
@@ -45,6 +52,11 @@ export function StockHistoryTab({ colors, tier }: StockHistoryTabProps) {
     error,
     refetch,
   } = useStockDeliveries(10);
+  const { data: duplicateNames = [] } = useDuplicateProductNames();
+  const duplicateNameKeys = useMemo(
+    () => buildDuplicateNameSet(duplicateNames),
+    [duplicateNames],
+  );
 
   const groups = useMemo(() => {
     const result: DeliveryGroup[] = [];
@@ -134,6 +146,7 @@ export function StockHistoryTab({ colors, tier }: StockHistoryTabProps) {
               <DeliveryCard
                 key={delivery.id}
                 delivery={delivery}
+                duplicateNameKeys={duplicateNameKeys}
                 colors={colors}
                 styles={styles}
               />
@@ -146,12 +159,14 @@ export function StockHistoryTab({ colors, tier }: StockHistoryTabProps) {
 
 type DeliveryCardProps = {
   delivery: StockDelivery;
+  duplicateNameKeys: ReadonlySet<string>;
   colors: PageColors;
   styles: ReturnType<typeof createStyles>;
 };
 
 const DeliveryCard = memo(function DeliveryCard({
   delivery,
+  duplicateNameKeys,
   colors,
   styles,
 }: DeliveryCardProps) {
@@ -175,27 +190,34 @@ const DeliveryCard = memo(function DeliveryCard({
       </View>
 
       <View style={styles.itemsWrap}>
-        {delivery.items.map((item, index) => (
-          <View
-            key={item.id}
-            style={[
-              styles.itemRow,
-              index > 0 && styles.itemRowDivider,
-            ]}>
-            <View style={styles.itemLeft}>
-              <Text style={styles.itemName} numberOfLines={1}>
-                {item.product}
-              </Text>
-              <Text style={styles.itemMeta} numberOfLines={1}>
-                {item.category ?? "No category"} · {item.quantity} ×{" "}
-                {formatCurrency(item.price)}
+        {delivery.items.map((item, index) => {
+          const showCategory = duplicateNameKeys.has(
+            normalizeProductName(item.product),
+          );
+          return (
+            <View
+              key={item.id}
+              style={[
+                styles.itemRow,
+                index > 0 && styles.itemRowDivider,
+              ]}>
+              <View style={styles.itemLeft}>
+                <Text style={styles.itemName} numberOfLines={1}>
+                  {item.product}
+                </Text>
+                <Text style={styles.itemMeta} numberOfLines={1}>
+                  {showCategory ?
+                    `${categoryDisplayLabel(item.category)} · `
+                  : ""}
+                  {item.quantity} × {formatCurrency(item.price)}
+                </Text>
+              </View>
+              <Text style={styles.itemAmount}>
+                {formatCurrency(item.amount)}
               </Text>
             </View>
-            <Text style={styles.itemAmount}>
-              {formatCurrency(item.amount)}
-            </Text>
-          </View>
-        ))}
+          );
+        })}
       </View>
 
       <View style={styles.deliveryFooter}>

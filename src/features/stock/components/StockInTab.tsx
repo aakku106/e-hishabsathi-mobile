@@ -28,8 +28,16 @@ import {
   hapticSelection,
   hapticSuccess,
 } from "@/shared/utils/haptics";
+import {
+  buildDuplicateNameSet,
+  categoryDisplayLabel,
+  normalizeProductName,
+} from "@/shared/utils/productNames";
 
-import { useProducts } from "@/features/inventory/hooks/useInventory";
+import {
+  useDuplicateProductNames,
+  useProducts,
+} from "@/features/inventory/hooks/useInventory";
 import type { Product } from "@/features/inventory/types";
 
 import { usePreviewStockIn, useSubmitStockIn } from "../hooks/useStock";
@@ -120,6 +128,11 @@ export function StockInTab({ colors, tier }: StockInTabProps) {
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
 
   const { data: inventory = [] } = useProducts();
+  const { data: duplicateNames = [] } = useDuplicateProductNames();
+  const duplicateNameKeys = useMemo(
+    () => buildDuplicateNameSet(duplicateNames),
+    [duplicateNames],
+  );
   const aiVoiceEntry = useSettingsStore((state) => state.aiVoiceEntry.buy);
   const previewStockIn = usePreviewStockIn();
   const submitStockIn = useSubmitStockIn();
@@ -555,6 +568,7 @@ export function StockInTab({ colors, tier }: StockInTabProps) {
                   handleSelectProduct(row.id, product)
                 }
                 products={inventory}
+                duplicateNameKeys={duplicateNameKeys}
                 colors={colors}
                 styles={styles}
                 error={errors[`${row.id}.name`]}
@@ -821,6 +835,7 @@ type ProductNameFieldProps = {
   onChangeText: (value: string) => void;
   onSelectProduct: (product: Product) => void;
   products: Product[];
+  duplicateNameKeys: ReadonlySet<string>;
   colors: PageColors;
   styles: ReturnType<typeof createStyles>;
   error?: string;
@@ -831,6 +846,7 @@ function ProductNameField({
   onChangeText,
   onSelectProduct,
   products,
+  duplicateNameKeys,
   colors,
   styles,
   error,
@@ -874,33 +890,40 @@ function ProductNameField({
             styles.suggestions,
             { backgroundColor: colors.surface, borderColor: colors.border },
           ]}>
-          {matches.map((product) => (
-            <Pressable
-              key={product.id}
-              onPressIn={() => {
-                onSelectProduct(product);
-                setFocused(false);
-              }}
-              style={({ pressed }) => [
-                styles.suggestion,
-                pressed && { backgroundColor: colors.surfaceAlt },
-              ]}>
-              <Text
-                numberOfLines={1}
-                style={[
-                  styles.suggestionName,
-                  { color: colors.textPrimary },
+          {matches.map((product) => {
+            const showCategory = duplicateNameKeys.has(
+              normalizeProductName(product.name),
+            );
+            return (
+              <Pressable
+                key={product.id}
+                onPressIn={() => {
+                  onSelectProduct(product);
+                  setFocused(false);
+                }}
+                style={({ pressed }) => [
+                  styles.suggestion,
+                  pressed && { backgroundColor: colors.surfaceAlt },
                 ]}>
-                {product.name}
-              </Text>
-              <Text
-                numberOfLines={1}
-                style={[styles.suggestionMeta, { color: colors.textMuted }]}>
-                {product.category ?? "No category"} · {product.stockQuantity}{" "}
-                in stock
-              </Text>
-            </Pressable>
-          ))}
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    styles.suggestionName,
+                    { color: colors.textPrimary },
+                  ]}>
+                  {product.name}
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  style={[styles.suggestionMeta, { color: colors.textMuted }]}>
+                  {showCategory ?
+                    `${categoryDisplayLabel(product.category)} · `
+                  : ""}
+                  {product.stockQuantity} in stock
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
       )}
     </View>

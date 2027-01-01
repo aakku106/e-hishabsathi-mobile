@@ -44,6 +44,7 @@ type SalesRow = {
   client_batch_id: string | null;
   sold_at: string;
   bs_date: string | null;
+  category: string | null;
 };
 
 export async function fetchSalesEntries(): Promise<SalesEntry[]> {
@@ -51,12 +52,17 @@ export async function fetchSalesEntries(): Promise<SalesEntry[]> {
   if (!db) return [];
 
   const rows = await db.getAllAsync<SalesRow>(
-    `SELECT id, product, product_id, batch_id, quantity, price, amount, customer,
-            cost_price, extra_detail, extra_value, color, client_batch_id,
-            sold_at, bs_date
-     FROM sales_entries
-     WHERE owner_id = ?
-     ORDER BY sold_at DESC, id DESC
+    `SELECT s.id, s.product, s.product_id, s.batch_id, s.quantity, s.price,
+            s.amount, s.customer, s.cost_price, s.extra_detail, s.extra_value,
+            s.color, s.client_batch_id, s.sold_at, s.bs_date,
+            COALESCE(b.category, p.category) AS category
+     FROM sales_entries s
+     LEFT JOIN stock_batches b
+       ON b.id = s.batch_id AND b.owner_id = s.owner_id
+     LEFT JOIN products p
+       ON p.id = s.product_id AND p.owner_id = s.owner_id
+     WHERE s.owner_id = ?
+     ORDER BY s.sold_at DESC, s.id DESC
      LIMIT 10`,
     getActiveOwnerId(),
   );
@@ -66,6 +72,7 @@ export async function fetchSalesEntries(): Promise<SalesEntry[]> {
     product: row.product,
     productId: row.product_id,
     batchId: row.batch_id,
+    category: row.category,
     quantity: row.quantity,
     price: row.price,
     amount: row.amount,
@@ -120,11 +127,12 @@ async function nameHasStock(
 /**
  * Records one or more sale lines as a single checkout.
  *
- * A line sold from a batch must identify it by `batchId`. Until the sales
- * picker ships, old product-based callers are resolved to that product's
- * oldest in-stock batch. Free-text lines (when inventory is not required)
- * never create a product or batch, are rejected when the typed name has stock,
- * and store a null cost (profit treats unknown cost as zero).
+ * A line sold from a batch identifies it by `batchId`, which the sales picker
+ * and voice entry resolve by ID. Legacy product-based callers are resolved to
+ * that product's oldest in-stock batch for compatibility. Free-text lines
+ * (when inventory is not required) never create a product or batch, are
+ * rejected when the typed name has stock, and store a null cost (profit treats
+ * unknown cost as zero).
  */
 export async function createSalesBatch(
   input: CreateSalesBatchInput,

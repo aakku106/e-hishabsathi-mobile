@@ -10,6 +10,7 @@ import { useSQLite } from "@/shared/hooks/useSQLite";
 import {
   createProduct,
   deleteProduct,
+  fetchDuplicateProductNames,
   fetchProducts,
   fetchProductsPage,
   fetchProductSummary,
@@ -22,6 +23,7 @@ export const inventoryQueryKeys = {
   all: ["inventory"] as const,
   products: ["inventory", "products"] as const,
   pagedProducts: ["inventory", "products", "paged"] as const,
+  duplicateNames: ["inventory", "duplicate-names"] as const,
   summary: ["inventory", "summary"] as const,
 };
 
@@ -30,6 +32,15 @@ export function useProducts() {
   return useQuery({
     queryKey: inventoryQueryKeys.products,
     queryFn: fetchProducts,
+    enabled: ready && db !== null,
+  });
+}
+
+export function useDuplicateProductNames() {
+  const { db, ready } = useSQLite();
+  return useQuery({
+    queryKey: inventoryQueryKeys.duplicateNames,
+    queryFn: fetchDuplicateProductNames,
     enabled: ready && db !== null,
   });
 }
@@ -106,6 +117,7 @@ export function useCreateProduct() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: inventoryQueryKeys.all });
       queryClient.invalidateQueries({ queryKey: ["stock"] });
+      queryClient.invalidateQueries({ queryKey: ["sales"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     },
   });
@@ -125,6 +137,7 @@ export function useUpdateProduct() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: inventoryQueryKeys.all });
       queryClient.invalidateQueries({ queryKey: ["stock"] });
+      queryClient.invalidateQueries({ queryKey: ["sales"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     },
   });
@@ -138,6 +151,7 @@ export function useDeleteProduct() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: inventoryQueryKeys.all });
       queryClient.invalidateQueries({ queryKey: ["stock"] });
+      queryClient.invalidateQueries({ queryKey: ["sales"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     },
   });

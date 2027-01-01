@@ -63,6 +63,13 @@ const translations: Record<string, string> = {
   "Total Buys|कुल खरिद": "Total Buys",
   "Total Udharo|कुल उधारो": "Total Udharo",
   "Total Profit|कुल नाफा": "Total Profit",
+  "Some sales have unknown cost; profit counts them as zero cost|केही बिक्रीको लागत थाहा छैन; नाफामा त्यसलाई शून्य लागत मानिएको छ":
+    "Some sales have unknown cost; profit counts them as zero cost",
+  "Select an in-stock batch|स्टकमा भएको ब्याच छान्नुहोस्": "Select an in-stock batch",
+  "Add remaining from another batch|बाँकी परिमाण अर्को ब्याचबाट थप्नुहोस्":
+    "Add remaining from another batch",
+  "No supplier|आपूर्तिकर्ता छैन": "No supplier",
+  "Received|प्राप्त मिति": "Received",
   "Entries|प्रविष्टिहरू": "Entries",
   "Total|कुल": "Total",
   "Recent sales|हालका बिक्रीहरू": "Recent sales",

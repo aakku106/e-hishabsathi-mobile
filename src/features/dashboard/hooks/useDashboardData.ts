@@ -16,6 +16,7 @@ type DashboardData = {
   stats: DashboardStat[];
   bars: DashboardBar[];
   trend: DashboardTrendPoint[];
+  unknownCostCount: number;
 };
 
 export function useDashboardData(period: DashboardPeriod = "today") {
@@ -37,6 +38,7 @@ export function useDashboardData(period: DashboardPeriod = "today") {
     stats: query.data?.stats ?? [],
     bars: query.data?.bars ?? [],
     trend: query.data?.trend ?? [],
+    unknownCostCount: query.data?.unknownCostCount ?? 0,
     isLoading:
       query.data === undefined &&
       (!ready || (databaseReady && query.isLoading)),

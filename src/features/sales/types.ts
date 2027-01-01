@@ -3,6 +3,7 @@ export type SalesEntry = {
   product: string;
   productId: number | null;
   batchId: number | null;
+  category: string | null;
   quantity: number;
   price: number;
   amount: number;

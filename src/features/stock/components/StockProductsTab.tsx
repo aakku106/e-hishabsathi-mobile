@@ -28,11 +28,17 @@ import {
   hapticSelection,
   hapticSuccess,
 } from "@/shared/utils/haptics";
+import {
+  buildDuplicateNameSet,
+  categoryDisplayLabel,
+  normalizeProductName,
+} from "@/shared/utils/productNames";
 
 import { LOW_STOCK_THRESHOLD } from "@/features/inventory/constants";
 import {
   useCreateProduct,
   useDeleteProduct,
+  useDuplicateProductNames,
   usePagedProducts,
   useProductSummary,
   useUpdateProduct,
@@ -96,6 +102,11 @@ export function StockProductsTab({
     error: summaryError,
     refetch: refetchSummary,
   } = useProductSummary();
+  const { data: duplicateNames = [] } = useDuplicateProductNames();
+  const duplicateNameKeys = useMemo(
+    () => buildDuplicateNameSet(duplicateNames),
+    [duplicateNames],
+  );
   const dataError = productsError ?? summaryError;
   const createProduct = useCreateProduct();
   const updateProduct = useUpdateProduct();
@@ -246,6 +257,7 @@ export function StockProductsTab({
     ({ item, index }: { item: Product; index: number }) => (
       <ProductRow
         product={item}
+        showCategory={duplicateNameKeys.has(normalizeProductName(item.name))}
         isFirst={index === 0}
         isLast={index === products.length - 1 && !hasNextPage}
         colors={colors}
@@ -253,7 +265,14 @@ export function StockProductsTab({
         onOpenDetails={handleOpenDetails}
       />
     ),
-    [colors, styles, products.length, hasNextPage, handleOpenDetails],
+    [
+      colors,
+      styles,
+      products.length,
+      hasNextPage,
+      handleOpenDetails,
+      duplicateNameKeys,
+    ],
   );
 
   const renderProductSeparator = useCallback(
@@ -554,6 +573,10 @@ export function StockProductsTab({
 
       <ProductDetailsSheet
         product={detailsProduct}
+        showCategory={
+          detailsProduct !== null &&
+          duplicateNameKeys.has(normalizeProductName(detailsProduct.name))
+        }
         isPresented={isDetailsOpen}
         colors={colors}
         onDismiss={handleCloseDetails}
@@ -566,6 +589,7 @@ export function StockProductsTab({
 
 type ProductRowProps = {
   product: Product;
+  showCategory: boolean;
   isFirst: boolean;
   isLast: boolean;
   colors: PageColors;
@@ -580,6 +604,7 @@ type ProductRowProps = {
  */
 const ProductRow = memo(function ProductRow({
   product,
+  showCategory,
   isFirst,
   isLast,
   colors,
@@ -609,7 +634,9 @@ const ProductRow = memo(function ProductRow({
       <View style={styles.productContent}>
         <Text style={styles.productName}>{product.name}</Text>
         <Text style={styles.productMeta} numberOfLines={2}>
-          {product.category ?? "No category"} ·{" "}
+          {showCategory ?
+            `${categoryDisplayLabel(product.category)} · `
+          : ""}
           {formatCurrency(product.price)}
           {product.costPrice !== null ?
             ` · Cost ${formatCurrency(product.costPrice)}`

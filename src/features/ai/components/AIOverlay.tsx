@@ -18,6 +18,7 @@ import {
   View,
 } from "react-native";
 
+import type { ProfitSummary } from "@/features/dashboard/data/dashboard.repository";
 import { useProfitSummary } from "@/features/dashboard/hooks/useDashboardData";
 import { useProductSummary } from "@/features/inventory/hooks/useInventory";
 import { usePurchaseSummary } from "@/features/purchase/hooks/usePurchaseEntries";
@@ -117,16 +118,17 @@ export default function AIOverlay({
   };
 
   /**
-   * Returns all-time profit, waiting for the query when it has no cached value
-   * yet. A confirmed zero is still a number; `null` means loading failed.
+   * Returns the all-time profit summary, waiting for the query when it has no
+   * cached value yet. A confirmed zero is still a number; `null` means loading
+   * failed.
    */
-  const resolveProfit = async (): Promise<number | null> => {
-    if (profitSummary) return profitSummary.profit;
+  const resolveProfit = async (): Promise<ProfitSummary | null> => {
+    if (profitSummary) return profitSummary;
 
     setIsAnswering(true);
     try {
       const result = await refetchProfit();
-      return result.data?.profit ?? null;
+      return result.data ?? null;
     } catch {
       return null;
     } finally {
@@ -154,16 +156,22 @@ export default function AIOverlay({
       "I can answer questions about your sales, purchases, Udhaaro, inventory, profit, and dashboard totals.";
 
     if (asksForOverview || asksAboutProfit) {
-      const profit = await resolveProfit();
-      if (profit === null) {
+      const summary = await resolveProfit();
+      if (summary === null) {
         appendAnswerError(trimmedQuestion);
         return;
       }
+      const profit = summary.profit;
+      const unknownCostCount = summary.unknownCostCount;
+      const unknownCostNote =
+        unknownCostCount > 0 ?
+          ` Note: ${unknownCostCount} sale${unknownCostCount === 1 ? "" : "s"} ${unknownCostCount === 1 ? "has" : "have"} unknown cost and ${unknownCostCount === 1 ? "is" : "are"} counted as zero cost.`
+        : "";
 
       if (asksForOverview) {
-        answer = `Overview: ${salesSummary?.entryCount ?? 0} sales worth Rs.${(salesSummary?.totalAmount ?? 0).toLocaleString("en-IN")}, ${purchaseSummary?.entryCount ?? 0} purchases worth Rs.${(purchaseSummary?.totalAmount ?? 0).toLocaleString("en-IN")}, ${udharoSummary?.entryCount ?? 0} Udhaaro records, and an all-time estimated profit of Rs.${profit.toLocaleString("en-IN")}.`;
+        answer = `Overview: ${salesSummary?.entryCount ?? 0} sales worth Rs.${(salesSummary?.totalAmount ?? 0).toLocaleString("en-IN")}, ${purchaseSummary?.entryCount ?? 0} purchases worth Rs.${(purchaseSummary?.totalAmount ?? 0).toLocaleString("en-IN")}, ${udharoSummary?.entryCount ?? 0} Udhaaro records, and an all-time estimated profit of Rs.${profit.toLocaleString("en-IN")}.${unknownCostNote}`;
       } else {
-        answer = `Your all-time estimated profit is Rs.${profit.toLocaleString("en-IN")}. This is total sales minus the cost of goods sold.`;
+        answer = `Your all-time estimated profit is Rs.${profit.toLocaleString("en-IN")}. This is total sales minus the cost of goods sold.${unknownCostNote}`;
       }
     } else if (asksAboutSales && (salesSummary?.entryCount ?? 0) === 0) {
       answer = language === "np" ? "तपाईंले अहिलेसम्म केही बिक्री गर्नुभएको छैन।" : "You haven't sold anything yet.";

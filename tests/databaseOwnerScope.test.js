@@ -855,6 +855,7 @@ test("guest, account A, and account B see only their own lists, totals, charts, 
       totalSales: 250,
       totalCost: 120,
       profit: 130,
+      unknownCostCount: 0,
     });
     const dashboard = await dashboardRepo.fetchDashboardData("today");
     const statValue = (labelText) =>

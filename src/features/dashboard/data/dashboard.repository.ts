@@ -33,6 +33,7 @@ type DashboardQueryRow = {
   rowType: "stats" | "income" | "trend";
   totalSales: number | null;
   totalCost: number | null;
+  unknownCostCount: number | null;
   totalUdharo: number | null;
   stockValue: number | null;
   lowStockCount: number | null;
@@ -60,23 +61,30 @@ export type ProfitSummary = {
   totalSales: number;
   totalCost: number;
   profit: number;
+  /** Sale lines whose batch/cost is unknown (treated as zero cost). */
+  unknownCostCount: number;
 };
 
 /**
  * All-time profit using the dashboard's formula (`sales − cost_price ×
  * quantity`). The AI assistant reads this so "profit" means the same thing in
- * both places; subtracting purchases is a different figure.
+ * both places; subtracting purchases is a different figure. Sales without a
+ * recorded cost are counted with zero cost and reported in `unknownCostCount`.
  */
 export async function fetchProfitSummary(): Promise<ProfitSummary> {
   const db = getDatabase();
-  if (!db) return { totalSales: 0, totalCost: 0, profit: 0 };
+  if (!db) {
+    return { totalSales: 0, totalCost: 0, profit: 0, unknownCostCount: 0 };
+  }
 
   const row = await db.getFirstAsync<{
     totalSales: number | null;
     totalCost: number | null;
+    unknownCostCount: number | null;
   }>(
     `SELECT COALESCE(SUM(amount), 0) AS totalSales,
-            COALESCE(SUM(${SALES_COST_EXPRESSION}), 0) AS totalCost
+            COALESCE(SUM(${SALES_COST_EXPRESSION}), 0) AS totalCost,
+            COALESCE(SUM(CASE WHEN cost_price IS NULL THEN 1 ELSE 0 END), 0) AS unknownCostCount
      FROM sales_entries
      WHERE owner_id = ?`,
     getActiveOwnerId(),
@@ -88,6 +96,7 @@ export async function fetchProfitSummary(): Promise<ProfitSummary> {
     totalSales,
     totalCost,
     profit: calculateProfit(totalSales, totalCost),
+    unknownCostCount: row?.unknownCostCount ?? 0,
   };
 }
 
@@ -97,6 +106,7 @@ export async function fetchDashboardData(
   stats: DashboardStat[];
   bars: DashboardBar[];
   trend: DashboardTrendPoint[];
+  unknownCostCount: number;
 }> {
   const db = getDatabase();
   if (!db) throw new Error("Database is not ready yet");
@@ -133,6 +143,7 @@ export async function fetchDashboardData(
        'stats' AS rowType,
        (SELECT COALESCE(SUM(amount), 0) FROM sales_entries WHERE owner_id = ? AND ${salesWhere}) AS totalSales,
        (SELECT COALESCE(SUM(${SALES_COST_EXPRESSION}), 0) FROM sales_entries WHERE owner_id = ? AND ${salesWhere}) AS totalCost,
+       (SELECT COUNT(*) FROM sales_entries WHERE owner_id = ? AND ${salesWhere} AND cost_price IS NULL) AS unknownCostCount,
        (SELECT COALESCE(SUM(amount), 0) FROM udharo_entries WHERE owner_id = ? AND created_at >= ?) AS totalUdharo,
        (SELECT COALESCE(SUM(${PRODUCT_STOCK_VALUE_EXPRESSION}), 0) FROM products WHERE owner_id = ?) AS stockValue,
        (SELECT COUNT(*) FROM products WHERE owner_id = ? AND stock_quantity < 10) AS lowStockCount,
@@ -142,7 +153,7 @@ export async function fetchDashboardData(
      UNION ALL
      SELECT
        'income',
-       NULL, NULL, NULL, NULL, NULL,
+       NULL, NULL, NULL, NULL, NULL, NULL,
        CAST(strftime('%w', sold_at, 'localtime') AS INTEGER) AS weekday,
        COALESCE(SUM(amount), 0),
        NULL
@@ -152,7 +163,7 @@ export async function fetchDashboardData(
      UNION ALL
      SELECT
        'trend',
-       NULL, NULL, NULL, NULL, NULL,
+       NULL, NULL, NULL, NULL, NULL, NULL,
        NULL,
        COALESCE(SUM(amount), 0),
        substr(bs_date, 1, 7) AS month
@@ -163,6 +174,8 @@ export async function fetchDashboardData(
     ...salesParams, // totalSales
     ownerId,
     ...salesParams, // totalCost
+    ownerId,
+    ...salesParams, // unknownCostCount
     ownerId,
     udharoStart,
     ownerId,
@@ -252,5 +265,10 @@ export async function fetchDashboardData(
     };
   });
 
-  return { stats, bars, trend };
+  return {
+    stats,
+    bars,
+    trend,
+    unknownCostCount: statsRow.unknownCostCount ?? 0,
+  };
 }

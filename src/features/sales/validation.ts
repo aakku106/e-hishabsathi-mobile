@@ -4,6 +4,7 @@ import { nonNegativeNumber, positiveNumber } from "@/shared/utils/validation";
 
 export const CreateSalesEntrySchema = z.object({
   product: z.string().trim().min(1, "Product name is required"),
+  batchId: z.number().int().positive().nullable().optional(),
   quantity: positiveNumber,
   price: positiveNumber,
   amount: nonNegativeNumber,
