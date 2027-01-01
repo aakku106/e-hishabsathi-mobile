@@ -422,7 +422,7 @@ test("v10 clean reset wipes legacy data, creates the batch schema, and enforces 
 
     expect(
       (await adapter.getFirstAsync("PRAGMA user_version")).user_version,
-    ).toBe(10);
+    ).toBe(11);
 
     for (const table of [
       "app_settings",
@@ -626,6 +626,112 @@ test("v10 clean reset wipes legacy data, creates the batch schema, and enforces 
         "BATCH_SALE_ITEM",
         "{}",
         "2025-02-01",
+      ),
+    ).rejects.toThrow();
+  } finally {
+    await adapter.closeAsync();
+  }
+});
+
+test("v11 repairs the first v10 build's post-sale correction columns without losing rows", async () => {
+  const adapter = createSqliteTestAdapter();
+  try {
+    await adapter.execAsync(`
+      CREATE TABLE products (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        owner_id TEXT NOT NULL DEFAULT 'guest',
+        name TEXT NOT NULL
+      );
+      CREATE TABLE stock_batches (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        owner_id TEXT NOT NULL DEFAULT 'guest',
+        product_id INTEGER NOT NULL REFERENCES products (id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        category TEXT,
+        supplier TEXT,
+        cost_price REAL,
+        selling_price REAL NOT NULL DEFAULT 0,
+        received_quantity INTEGER NOT NULL DEFAULT 0,
+        current_quantity INTEGER NOT NULL DEFAULT 0,
+        removed_quantity INTEGER NOT NULL DEFAULT 0,
+        first_sale_at TEXT,
+        post_sale_corrections INTEGER NOT NULL DEFAULT 0
+          CHECK (post_sale_corrections BETWEEN 0 AND 2),
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE TABLE stock_deliveries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        owner_id TEXT NOT NULL DEFAULT 'guest',
+        supplier TEXT,
+        purchased_at TEXT NOT NULL DEFAULT (datetime('now')),
+        bs_date TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE TABLE purchase_entries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        owner_id TEXT NOT NULL DEFAULT 'guest',
+        product TEXT NOT NULL,
+        quantity INTEGER NOT NULL DEFAULT 1,
+        price REAL NOT NULL DEFAULT 0,
+        amount REAL NOT NULL DEFAULT 0,
+        purchased_at TEXT NOT NULL DEFAULT (datetime('now')),
+        client_uuid TEXT,
+        product_id INTEGER REFERENCES products (id) ON DELETE SET NULL,
+        bs_date TEXT,
+        batch_id INTEGER REFERENCES stock_batches (id) ON DELETE SET NULL,
+        delivery_id INTEGER REFERENCES stock_deliveries (id) ON DELETE SET NULL
+      );
+      INSERT INTO products (id, owner_id, name)
+        VALUES (1, 'account-a', 'Sugar');
+      INSERT INTO stock_batches
+        (id, owner_id, product_id, name, post_sale_corrections)
+        VALUES (10, 'account-a', 1, 'Sugar', 2);
+      INSERT INTO stock_deliveries (id, owner_id, supplier)
+        VALUES (20, 'account-a', 'Acme');
+      INSERT INTO purchase_entries
+        (id, owner_id, product, product_id, batch_id, delivery_id, quantity)
+        VALUES (30, 'account-a', 'Sugar', 1, 10, 20, 5);
+    `);
+    await adapter.execAsync("PRAGMA user_version = 10;");
+
+    await migrations.migrateDatabase(adapter);
+
+    expect(
+      (await adapter.getFirstAsync("PRAGMA user_version")).user_version,
+    ).toBe(11);
+    const batchColumns = (
+      await adapter.getAllAsync("PRAGMA table_info(stock_batches)")
+    ).map((row) => row.name);
+    expect(batchColumns).toContain("post_sale_cost_corrections");
+    expect(batchColumns).not.toContain("post_sale_corrections");
+    const purchaseColumns = (
+      await adapter.getAllAsync("PRAGMA table_info(purchase_entries)")
+    ).map((row) => row.name);
+    expect(purchaseColumns).toContain("post_sale_quantity_corrections");
+
+    expect(
+      await adapter.getFirstAsync(
+        `SELECT b.post_sale_cost_corrections,
+                p.post_sale_quantity_corrections,
+                p.quantity
+         FROM purchase_entries p
+         JOIN stock_batches b ON b.id = p.batch_id
+         WHERE p.id = 30`,
+      ),
+    ).toEqual({
+      post_sale_cost_corrections: 2,
+      post_sale_quantity_corrections: 0,
+      quantity: 5,
+    });
+    await expect(
+      adapter.runAsync(
+        "UPDATE stock_batches SET post_sale_cost_corrections = 3 WHERE id = 10",
+      ),
+    ).rejects.toThrow();
+    await expect(
+      adapter.runAsync(
+        "UPDATE purchase_entries SET post_sale_quantity_corrections = 3 WHERE id = 30",
       ),
     ).rejects.toThrow();
   } finally {

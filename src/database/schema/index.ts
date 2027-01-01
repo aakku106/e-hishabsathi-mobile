@@ -1,9 +1,11 @@
-export const SCHEMA_VERSION = 10;
+export const SCHEMA_VERSION = 11;
 
 /**
- * Clean v10 baseline for the batch-based stock model.
+ * Clean v10 baseline for the batch-based stock model, plus v11 repairing the
+ * split post-sale correction columns for devices that applied the first v10
+ * build.
  *
- * This intentionally does not migrate legacy rows. Applying it to a database
+ * v10 intentionally does not migrate legacy rows. Applying it to a database
  * created by an older build drops the old tables and recreates an empty schema
  * with the owner-scoped batch tables. Remove this reset and write a preserving
  * migration before this build ships to real users with data worth keeping.
@@ -234,5 +236,10 @@ export const MIGRATIONS: { version: number; name: string; sql: string }[] = [
       CREATE INDEX idx_sales_entries_owner_batch_id ON sales_entries (owner_id, batch_id);
       CREATE INDEX idx_batch_audit_log_owner_batch ON batch_audit_log (owner_id, batch_id, changed_at);
     `,
+  },
+  {
+    version: 11,
+    name: "repair_post_sale_correction_columns",
+    sql: "",
   },
 ];

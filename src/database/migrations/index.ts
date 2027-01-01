@@ -2,11 +2,14 @@ import type { SQLiteDatabase } from "expo-sqlite";
 
 import { logger } from "@/shared/utils/logger";
 import { MIGRATIONS } from "../schema";
+import { repairPostSaleCorrectionColumns } from "./repairPostSaleCorrectionColumns";
 
 const MIGRATION_RUNNERS: Record<
   number,
   (db: SQLiteDatabase) => Promise<void>
-> = {};
+> = {
+  11: repairPostSaleCorrectionColumns,
+};
 
 export async function migrateDatabase(db: SQLiteDatabase): Promise<void> {
   const row = await db.getFirstAsync<{ user_version: number }>(
@@ -27,7 +30,7 @@ export async function migrateDatabase(db: SQLiteDatabase): Promise<void> {
   for (const migration of pending) {
     try {
       await db.withTransactionAsync(async () => {
-        await db.execAsync(migration.sql);
+        if (migration.sql.trim()) await db.execAsync(migration.sql);
         const runner = MIGRATION_RUNNERS[migration.version];
         if (runner) await runner(db);
         await db.execAsync(`PRAGMA user_version = ${migration.version}`);
