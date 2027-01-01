@@ -4,7 +4,7 @@ export const Routes = {
   },
   tabs: {
     sales: "/(tabs)/01-sales",
-    purchases: "/(tabs)/02-purchases",
+    stock: "/(tabs)/02-stock",
     udharo: "/(tabs)/03-udharo",
     dashboard: "/(tabs)/04-dashboard",
     settings: "/(tabs)/05-settings",

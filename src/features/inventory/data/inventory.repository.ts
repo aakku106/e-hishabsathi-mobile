@@ -18,6 +18,7 @@ type ProductRow = {
   price: number;
   cost_price: number | null;
   stock_quantity: number;
+  batch_count: number;
   created_at: string;
   updated_at: string;
 };
@@ -49,6 +50,11 @@ const PRODUCT_SELECT = `
       FROM stock_batches b
       WHERE b.product_id = p.id AND b.owner_id = p.owner_id
     ), 0) AS stock_quantity,
+    (
+      SELECT COUNT(*)
+      FROM stock_batches b
+      WHERE b.product_id = p.id AND b.owner_id = p.owner_id
+    ) AS batch_count,
     p.created_at,
     p.updated_at
   FROM products p
@@ -62,6 +68,7 @@ function mapProduct(row: ProductRow): Product {
     price: row.price,
     costPrice: row.cost_price,
     stockQuantity: row.stock_quantity,
+    batchCount: row.batch_count,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

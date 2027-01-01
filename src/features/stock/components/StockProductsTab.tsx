@@ -1,5 +1,4 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -9,43 +8,39 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 
-import { useTheme } from "@/providers/ThemeProvider";
 import { PrimaryButton } from "@/shared/components/Button/PrimaryButton";
-import { AppHeader } from "@/shared/components/Header/AppHeader";
 import { LabeledInput } from "@/shared/components/Input/LabledInput";
-import {
-  Colors_InventoryPage,
-  getThemedColors,
-} from "@/shared/constants/colors";
+import SearchBar from "@/shared/components/SearchBar/SearchBar";
+import type { PageColors } from "@/shared/constants/colors";
 import { BorderWidth, Radius } from "@/shared/constants/radius";
 import { tierBoxShadow } from "@/shared/constants/shadows";
 import { Spacing } from "@/shared/constants/spacing";
 import { FontSize, FontWeight } from "@/shared/constants/typography";
-import { useDeviceTier, type DeviceTier } from "@/shared/utils/deviceTier";
+import { useDebounce } from "@/shared/hooks/useDebounce";
+import { useCopy } from "@/shared/i18n";
 import { confirmAction, notify } from "@/shared/utils/dialogs";
+import type { DeviceTier } from "@/shared/utils/deviceTier";
 import { formatCurrency } from "@/shared/utils/formatter";
 import {
   hapticDestructive,
   hapticError,
-  hapticImpact,
   hapticSelection,
   hapticSuccess,
 } from "@/shared/utils/haptics";
 
-import { ProductDetailsSheet } from "./components/ProductDetailsSheet";
-import { LOW_STOCK_THRESHOLD } from "./constants";
+import { LOW_STOCK_THRESHOLD } from "@/features/inventory/constants";
 import {
-  useAdjustProductStock,
   useCreateProduct,
   useDeleteProduct,
   usePagedProducts,
   useProductSummary,
   useUpdateProduct,
-} from "./hooks/useInventory";
-import type { CreateProductInput, Product } from "./types";
-import { CreateProductSchema } from "./validation";
+} from "@/features/inventory/hooks/useInventory";
+import type { CreateProductInput, Product } from "@/features/inventory/types";
+import { CreateProductSchema } from "@/features/inventory/validation";
+
+import { ProductDetailsSheet } from "./ProductDetailsSheet";
 
 const lowStockColors = {
   light: { bg: "#FEF3C7", border: "#FDE68A", text: "#92400E" },
@@ -54,26 +49,30 @@ const lowStockColors = {
 
 const keyExtractor = (product: Product) => String(product.id);
 
-export default function InventoryScreen() {
-  const router = useRouter();
-  const { isDark } = useTheme();
-  const tier = useDeviceTier();
-  const colors = useMemo(
-    () => getThemedColors(Colors_InventoryPage, isDark),
-    [isDark],
-  );
+type StockProductsTabProps = {
+  colors: PageColors;
+  tier: DeviceTier;
+  isDark: boolean;
+};
+
+export function StockProductsTab({
+  colors,
+  tier,
+  isDark,
+}: StockProductsTabProps) {
+  const { t } = useCopy();
+  const styles = useMemo(() => createStyles(colors, tier), [colors, tier]);
   const [showForm, setShowForm] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [detailsProduct, setDetailsProduct] = useState<Product | null>(null);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const debouncedSearch = useDebounce(search, 300);
   const [name, setName] = useState("");
   const [category, setCategory] = useState("");
   const [price, setPrice] = useState("");
   const [costPrice, setCostPrice] = useState("");
-  const [stock, setStock] = useState("");
-  const [stockDirty, setStockDirty] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [headerHeight, setHeaderHeight] = useState(0);
   const [formOffset, setFormOffset] = useState(0);
   const [scrollToFormRequest, setScrollToFormRequest] = useState(0);
   const listRef = useRef<FlatList<Product>>(null);
@@ -90,7 +89,7 @@ export default function InventoryScreen() {
     fetchNextPage,
     error: productsError,
     refetch: refetchProducts,
-  } = usePagedProducts();
+  } = usePagedProducts(debouncedSearch);
   const {
     data: summary,
     isLoading: isSummaryLoading,
@@ -100,13 +99,7 @@ export default function InventoryScreen() {
   const dataError = productsError ?? summaryError;
   const createProduct = useCreateProduct();
   const updateProduct = useUpdateProduct();
-  const { mutate: adjustProductStock } = useAdjustProductStock();
   const { mutate: deleteProductById } = useDeleteProduct();
-
-  const styles = useMemo(
-    () => createStyles(colors, isDark, tier),
-    [colors, isDark, tier],
-  );
 
   const resetForm = useCallback(() => {
     // Invalidate any save still in flight for the draft being closed.
@@ -116,8 +109,6 @@ export default function InventoryScreen() {
     setCategory("");
     setPrice("");
     setCostPrice("");
-    setStock("");
-    setStockDirty(false);
     setErrors({});
     setShowForm(false);
   }, []);
@@ -125,10 +116,9 @@ export default function InventoryScreen() {
   const handleSubmitProduct = () => {
     const parsed = CreateProductSchema.safeParse({
       name,
-      category: category || null,
-      price: price || "0",
-      costPrice: costPrice || null,
-      stockQuantity: stock || "0",
+      category: category.trim() || null,
+      price,
+      costPrice: costPrice.trim() || null,
     });
 
     if (!parsed.success) {
@@ -152,11 +142,7 @@ export default function InventoryScreen() {
     };
 
     if (editingProduct) {
-      // Never send the stock snapshot taken when Edit opened unless the user
-      // actually changed the field: a row +/- adjustment may have happened
-      // since then. Removing it after validation keeps the stored value.
       const input: Partial<CreateProductInput> = { ...parsed.data };
-      if (!stockDirty) delete input.stockQuantity;
       updateProduct.mutate(
         { id: editingProduct.id, input },
         { onSuccess, onError: hapticError },
@@ -170,10 +156,6 @@ export default function InventoryScreen() {
     });
   };
 
-  /**
-   * Row tap (outside the +/- controls) opens the read-only detail sheet; the
-   * sheet's own button starts an edit.
-   */
   const handleOpenDetails = useCallback((product: Product) => {
     hapticSelection();
     setDetailsProduct(product);
@@ -192,32 +174,27 @@ export default function InventoryScreen() {
     setCategory(product.category ?? "");
     setPrice(String(product.price));
     setCostPrice(product.costPrice !== null ? String(product.costPrice) : "");
-    setStock(String(product.stockQuantity));
-    setStockDirty(false);
     setErrors({});
     setScrollToFormRequest((request) => request + 1);
     setShowForm(true);
   }, []);
 
-  /**
-   * Destructive action from the detail sheet. Sales and purchase rows store
-   * the product name as text, so deleting a product keeps past history intact.
-   */
+  /** Deleting is blocked by the data layer when sales or stock history exist. */
   const handleDeleteProduct = useCallback(
     (product: Product) => {
       hapticSelection();
       confirmAction({
         title: "Delete product",
-        message: `Delete "${product.name}"? Its stock will be removed. Past sales and purchases keep the name they were recorded with.`,
+        message: `Delete "${product.name}"? Products with sales or stock history cannot be deleted. Past sales and purchases keep the name they were recorded with.`,
         confirmLabel: "Delete",
         cancelLabel: "Cancel",
         destructive: true,
         onConfirm: () => {
           hapticDestructive();
-          setIsDetailsOpen(false);
           deleteProductById(product.id, {
             onSuccess: () => {
               hapticSuccess();
+              setIsDetailsOpen(false);
               setDetailsProduct((current) =>
                 current?.id === product.id ? null : current,
               );
@@ -225,11 +202,13 @@ export default function InventoryScreen() {
               // another product's edit form while the delete was pending.
               if (editingProductRef.current?.id === product.id) resetForm();
             },
-            onError: () => {
+            onError: (error) => {
               hapticError();
               notify(
                 "Could not delete",
-                "The product could not be deleted. Please try again.",
+                error instanceof Error ?
+                  error.message
+                : "The product could not be deleted. Please try again.",
               );
             },
           });
@@ -242,8 +221,8 @@ export default function InventoryScreen() {
   /**
    * The form lives in the list header, so opening it from a scrolled list would
    * leave it off-screen. Once it has a measured offset, bring it up to sit just
-   * below the glass header. A new request is queued on every Edit action, so it
-   * also scrolls when the form is already open.
+   * below the search/header area. A new request is queued on every Edit action,
+   * so it also scrolls when the form is already open.
    */
   useEffect(() => {
     if (!showForm || formOffset <= 0) return;
@@ -263,20 +242,6 @@ export default function InventoryScreen() {
     editingProductRef.current = editingProduct;
   }, [editingProduct]);
 
-  /** Stable so the memoized product rows keep their identity. */
-  const handleAdjustStock = useCallback(
-    (product: Product, delta: number) => {
-      adjustProductStock(
-        { id: product.id, delta },
-        {
-          onSuccess: () => hapticImpact(),
-          onError: hapticError,
-        },
-      );
-    },
-    [adjustProductStock],
-  );
-
   const renderProduct = useCallback(
     ({ item, index }: { item: Product; index: number }) => (
       <ProductRow
@@ -286,17 +251,9 @@ export default function InventoryScreen() {
         colors={colors}
         styles={styles}
         onOpenDetails={handleOpenDetails}
-        onAdjust={handleAdjustStock}
       />
     ),
-    [
-      colors,
-      styles,
-      products.length,
-      hasNextPage,
-      handleOpenDetails,
-      handleAdjustStock,
-    ],
+    [colors, styles, products.length, hasNextPage, handleOpenDetails],
   );
 
   const renderProductSeparator = useCallback(
@@ -304,30 +261,18 @@ export default function InventoryScreen() {
     [styles],
   );
 
-  return (
-    <SafeAreaView style={styles.safeArea} edges={["bottom", "left", "right"]}>
-      <View style={styles.headerOverlay} onLayout={(event) => setHeaderHeight(event.nativeEvent.layout.height)}>
-        <AppHeader
-          title="Inventory"
-          colors={colors}
-          onBack={() => {
-            if (router.canGoBack()) {
-              router.back();
-            } else {
-              router.replace("/(tabs)/05-settings");
-            }
-          }}
-          edgeToEdge
-        />
-      </View>
+  const formError =
+    editingProduct ? updateProduct.error : createProduct.error;
 
+  return (
+    <>
       <FlatList
         ref={listRef}
         data={products}
         keyExtractor={keyExtractor}
         renderItem={renderProduct}
         ItemSeparatorComponent={renderProductSeparator}
-        contentContainerStyle={[styles.content, { paddingTop: headerHeight + Spacing.lg }]}
+        contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         initialNumToRender={12}
@@ -341,9 +286,22 @@ export default function InventoryScreen() {
         onEndReachedThreshold={0.4}
         ListHeaderComponent={
           <>
+            <View style={styles.searchWrap}>
+              <SearchBar
+                value={search}
+                onChangeText={setSearch}
+                placeholder={t("Search products")}
+                backgroundColor={colors.surface}
+                borderColor={colors.border}
+                textColor={colors.textPrimary}
+                placeholderColor={colors.textMuted}
+                iconColor={colors.textMuted}
+              />
+            </View>
+
             <View style={styles.summaryCard}>
               <View style={styles.summaryItem}>
-                <Text style={styles.summaryLabel}>Products</Text>
+                <Text style={styles.summaryLabel}>{t("Products")}</Text>
                 <Text style={styles.summaryValue}>
                   {isSummaryLoading ? "…" : (summary?.productCount ?? 0)}
                 </Text>
@@ -447,7 +405,7 @@ export default function InventoryScreen() {
                 }>
                 <View style={styles.field}>
                   <LabeledInput
-                    label="Product Name"
+                    label={t("Product")}
                     placeholder="e.g. Black Pants"
                     value={name}
                     onChangeText={setName}
@@ -466,7 +424,7 @@ export default function InventoryScreen() {
 
                 <View style={styles.field}>
                   <LabeledInput
-                    label="Category (optional)"
+                    label={`${t("Category")} (optional)`}
                     placeholder="e.g. Clothing"
                     value={category}
                     onChangeText={setCategory}
@@ -482,7 +440,7 @@ export default function InventoryScreen() {
 
                 <View style={styles.field}>
                   <LabeledInput
-                    label="Selling Price"
+                    label={t("Selling Price")}
                     placeholder="Rs."
                     keyboardType="decimal-pad"
                     value={price}
@@ -502,7 +460,7 @@ export default function InventoryScreen() {
 
                 <View style={styles.field}>
                   <LabeledInput
-                    label="Cost Price (optional)"
+                    label={`${t("Cost Price")} (optional)`}
                     placeholder="Rs."
                     keyboardType="decimal-pad"
                     value={costPrice}
@@ -515,32 +473,16 @@ export default function InventoryScreen() {
                     inputStyle={styles.inputText}
                     inputContainerStyle={styles.inputContainer}
                   />
-                </View>
-
-                <View style={styles.field}>
-                  <LabeledInput
-                    label={editingProduct ? "Stock" : "Initial Stock"}
-                    placeholder="0"
-                    keyboardType="number-pad"
-                    value={stock}
-                    onChangeText={(value) => {
-                      setStock(value);
-                      setStockDirty(true);
-                    }}
-                    labelColor={colors.textPrimary}
-                    inputBgColor={colors.inputBG}
-                    borderColor={colors.border}
-                    placeholderColor={colors.textMuted}
-                    labelStyle={styles.inputLabel}
-                    inputStyle={styles.inputText}
-                    inputContainerStyle={styles.inputContainer}
-                  />
-                  {!!errors.stockQuantity && (
-                    <Text style={styles.errorText}>
-                      {errors.stockQuantity}
-                    </Text>
+                  {!!errors.costPrice && (
+                    <Text style={styles.errorText}>{errors.costPrice}</Text>
                   )}
                 </View>
+
+                <Text style={styles.formHint}>
+                  Stock is added through Stock In. Product details can be edited
+                  here; batch cost and quantity corrections are in the batch
+                  history.
+                </Text>
 
                 <PrimaryButton
                   title={editingProduct ? "Save changes" : "Add product"}
@@ -552,9 +494,11 @@ export default function InventoryScreen() {
                   onPress={handleSubmitProduct}
                   gradient={[colors.primary, colors.primaryDeep]}
                 />
-                {(editingProduct ? updateProduct : createProduct).isError && (
+                {formError && (
                   <Text style={styles.errorText}>
-                    {editingProduct ?
+                    {formError instanceof Error ?
+                      formError.message
+                    : editingProduct ?
                       "Could not update the product. Please try again."
                     : "Could not add the product. Please try again."}
                   </Text>
@@ -563,12 +507,12 @@ export default function InventoryScreen() {
             )}
 
             <View style={styles.listSection}>
-              <Text style={styles.sectionTitle}>Products</Text>
+              <Text style={styles.sectionTitle}>{t("Products")}</Text>
             </View>
             {!!dataError && (
               <View style={styles.dataError}>
                 <Text style={styles.errorText}>
-                  Could not load inventory data: {dataError.message}
+                  Could not load stock products: {dataError.message}
                 </Text>
                 <TouchableOpacity
                   accessibilityRole="button"
@@ -592,9 +536,11 @@ export default function InventoryScreen() {
               <Text style={styles.emptyText}>
                 {productsError ?
                   "Products could not be loaded."
-                : "No products yet. Add your first product above."}
+                : debouncedSearch.trim() ?
+                  `No products match "${debouncedSearch.trim()}".`
+                : "No products yet. Add your first product above or record a delivery in Stock In."}
               </Text>
-          </View>
+            </View>
         }
         ListFooterComponent={
           isFetchingNextPage ?
@@ -614,7 +560,7 @@ export default function InventoryScreen() {
         onEdit={handleEditFromDetails}
         onDelete={handleDeleteProduct}
       />
-    </SafeAreaView>
+    </>
   );
 }
 
@@ -622,16 +568,15 @@ type ProductRowProps = {
   product: Product;
   isFirst: boolean;
   isLast: boolean;
-  colors: typeof Colors_InventoryPage;
+  colors: PageColors;
   styles: ReturnType<typeof createStyles>;
   onOpenDetails: (product: Product) => void;
-  onAdjust: (product: Product, delta: number) => void;
 };
 
 /**
- * Memoized so adjusting stock or opening the form doesn't re-render every
- * product row. All props are stable (`colors`/`styles` are memoized by the
- * screen and the callbacks are `useCallback`-wrapped).
+ * Memoized so typing in the search/form doesn't re-render every product row.
+ * All props are stable (`colors`/`styles` are memoized by the parent and the
+ * callback is `useCallback`-wrapped).
  */
 const ProductRow = memo(function ProductRow({
   product,
@@ -640,7 +585,6 @@ const ProductRow = memo(function ProductRow({
   colors,
   styles,
   onOpenDetails,
-  onAdjust,
 }: ProductRowProps) {
   const lowStock = product.stockQuantity < LOW_STOCK_THRESHOLD;
 
@@ -664,65 +608,40 @@ const ProductRow = memo(function ProductRow({
       </View>
       <View style={styles.productContent}>
         <Text style={styles.productName}>{product.name}</Text>
-        <Text style={styles.productMeta}>
-          {product.category ?? "No category"} · {formatCurrency(product.price)}
+        <Text style={styles.productMeta} numberOfLines={2}>
+          {product.category ?? "No category"} ·{" "}
+          {formatCurrency(product.price)}
+          {product.costPrice !== null ?
+            ` · Cost ${formatCurrency(product.costPrice)}`
+          : ""}
         </Text>
         <Text style={[styles.stockText, lowStock && styles.stockTextLow]}>
-          Stock: {product.stockQuantity} {lowStock ? "(low)" : ""}
+          Stock: {product.stockQuantity}
+          {lowStock ? " (low)" : ""}
         </Text>
       </View>
 
-      <View style={styles.stockControls}>
-        <TouchableOpacity
-          style={styles.stockButton}
-          activeOpacity={0.8}
-          onPress={() => onAdjust(product, -1)}
-          disabled={product.stockQuantity <= 0}>
-          <MaterialCommunityIcons
-            name="minus"
-            size={16}
-            color={colors.textPrimary}
-          />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.stockButton}
-          activeOpacity={0.8}
-          onPress={() => onAdjust(product, 1)}>
-          <MaterialCommunityIcons
-            name="plus"
-            size={16}
-            color={colors.textPrimary}
-          />
-        </TouchableOpacity>
-      </View>
+      <MaterialCommunityIcons
+        name="chevron-right"
+        size={22}
+        color={colors.textMuted}
+      />
     </TouchableOpacity>
   );
 });
 
-function createStyles(
-  colors: typeof Colors_InventoryPage,
-  isDark: boolean,
-  tier: DeviceTier,
-) {
+function createStyles(colors: PageColors, tier: DeviceTier) {
   return StyleSheet.create({
-    safeArea: {
-      flex: 1,
-      backgroundColor: colors.background,
-    },
     content: {
       flexGrow: 1,
-      paddingBottom: Spacing["4xl"],
+      paddingTop: Spacing.lg,
+      paddingBottom: 160,
     },
-    headerOverlay: {
-      position: "absolute",
-      top: 0,
-      left: 0,
-      right: 0,
-      zIndex: 20,
-      pointerEvents: "box-none",
+    searchWrap: {
+      marginHorizontal: Spacing.lg,
     },
     summaryCard: {
-      marginTop: Spacing.xl,
+      marginTop: Spacing.lg,
       marginHorizontal: Spacing.lg,
       flexDirection: "row",
       alignItems: "center",
@@ -840,6 +759,11 @@ function createStyles(
       fontSize: FontSize.lg,
       fontWeight: FontWeight.regular,
     },
+    formHint: {
+      color: colors.textMuted,
+      fontSize: FontSize.sm,
+      lineHeight: 18,
+    },
     errorText: {
       color: colors.danger,
       fontSize: FontSize.sm,
@@ -856,6 +780,7 @@ function createStyles(
       fontWeight: FontWeight.bold,
     },
     listCard: {
+      marginHorizontal: Spacing.lg,
       backgroundColor: colors.surface,
       borderRadius: Radius.lg,
       borderWidth: BorderWidth.thin,
@@ -887,7 +812,6 @@ function createStyles(
       borderRightWidth: BorderWidth.thin,
       borderColor: colors.border,
       flexDirection: "row",
-      justifyContent: "space-between",
       alignItems: "center",
       paddingHorizontal: Spacing.lg,
       paddingVertical: Spacing.md,
@@ -936,18 +860,6 @@ function createStyles(
     },
     stockTextLow: {
       color: colors.danger,
-    },
-    stockControls: {
-      flexDirection: "row",
-      gap: Spacing.sm,
-    },
-    stockButton: {
-      width: 34,
-      height: 34,
-      borderRadius: 17,
-      backgroundColor: colors.primarySoft,
-      alignItems: "center",
-      justifyContent: "center",
     },
     emptyText: {
       color: colors.textMuted,

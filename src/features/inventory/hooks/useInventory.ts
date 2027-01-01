@@ -8,7 +8,6 @@ import { useMemo } from "react";
 
 import { useSQLite } from "@/shared/hooks/useSQLite";
 import {
-  adjustProductStock,
   createProduct,
   deleteProduct,
   fetchProducts,
@@ -35,13 +34,18 @@ export function useProducts() {
   });
 }
 
-export function usePagedProducts() {
+export function usePagedProducts(search = "") {
   const { db, ready, error: databaseError } = useSQLite();
   const databaseReady = ready && db !== null;
+  const normalizedSearch = search.trim();
   const query = useInfiniteQuery({
-    queryKey: inventoryQueryKeys.pagedProducts,
+    queryKey: [...inventoryQueryKeys.pagedProducts, normalizedSearch],
     queryFn: ({ pageParam }) =>
-      fetchProductsPage(PRODUCTS_PAGE_SIZE, pageParam),
+      fetchProductsPage(
+        PRODUCTS_PAGE_SIZE,
+        pageParam,
+        normalizedSearch || undefined,
+      ),
     initialPageParam: 0,
     getNextPageParam: (lastPage, _pages, lastPageParam) =>
       lastPage.length < PRODUCTS_PAGE_SIZE ?
@@ -101,6 +105,7 @@ export function useCreateProduct() {
     mutationFn: (input: CreateProductInput) => createProduct(input),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: inventoryQueryKeys.all });
+      queryClient.invalidateQueries({ queryKey: ["stock"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     },
   });
@@ -119,6 +124,7 @@ export function useUpdateProduct() {
     }) => updateProduct(id, input),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: inventoryQueryKeys.all });
+      queryClient.invalidateQueries({ queryKey: ["stock"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     },
   });
@@ -131,19 +137,7 @@ export function useDeleteProduct() {
     mutationFn: (id: number) => deleteProduct(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: inventoryQueryKeys.all });
-      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-    },
-  });
-}
-
-export function useAdjustProductStock() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: ({ id, delta }: { id: number; delta: number }) =>
-      adjustProductStock(id, delta),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: inventoryQueryKeys.all });
+      queryClient.invalidateQueries({ queryKey: ["stock"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     },
   });

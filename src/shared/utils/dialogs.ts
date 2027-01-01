@@ -8,6 +8,8 @@ type ConfirmActionOptions = {
   /** Renders the confirm button as destructive on iOS. */
   destructive?: boolean;
   onConfirm: () => void;
+  /** Runs when the dialog is dismissed without confirming. */
+  onCancel?: () => void;
 };
 
 /**
@@ -24,14 +26,16 @@ export function confirmAction({
   cancelLabel = "Cancel",
   destructive = false,
   onConfirm,
+  onCancel,
 }: ConfirmActionOptions): void {
   if (Platform.OS === "web") {
     if (window.confirm(`${title}\n\n${message}`)) onConfirm();
+    else onCancel?.();
     return;
   }
 
   Alert.alert(title, message, [
-    { text: cancelLabel, style: "cancel" },
+    { text: cancelLabel, style: "cancel", onPress: onCancel },
     {
       text: confirmLabel,
       style: destructive ? "destructive" : "default",

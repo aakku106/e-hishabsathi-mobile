@@ -37,13 +37,12 @@ app/
     (tabs)/               # main authenticated app
         _layout.tsx       # tab layout with CustomTabBar
         01-sales.tsx
-        02-purchases.tsx
+        02-stock.tsx
         03-udharo.tsx
         04-dashboard.tsx
         05-settings.tsx
 
     account.tsx           # stack route opened from Settings
-    inventory.tsx         # stack route opened from Settings
     tax.tsx               # stack route opened from Settings
 ```
 
@@ -105,7 +104,7 @@ export const unstable_settings = {
   )}
   screenOptions={{ headerShown: false, animation: "none" }}>
   <Tabs.Screen name="01-sales" options={{ title: "Sales" }} />
-  <Tabs.Screen name="02-purchases" options={{ title: "Buy" }} />
+  <Tabs.Screen name="02-stock" options={{ title: "Stock" }} />
   <Tabs.Screen name="03-udharo" options={{ title: "Udharo" }} />
   <Tabs.Screen name="04-dashboard" options={{ title: "DashBoard" }} />
   <Tabs.Screen name="05-settings" options={{ title: "Setting" }} />
@@ -117,19 +116,19 @@ If you add a new tab, add both a `Tabs.Screen` entry here **and** route-color/ic
 | Route | Status |
 | --- | --- |
 | `01-sales.tsx` | Wired — exports `@/features/sales/SalesScreen` |
-| `02-purchases.tsx` | Wired — exports `@/features/purchase/PurchaseScreen` |
+| `02-stock.tsx` | Wired — exports `@/features/stock/StockScreen` |
 | `03-udharo.tsx` | Wired — exports `@/features/udharo/UdharoScreen` |
 | `04-dashboard.tsx` | Wired — exports `@/features/dashboard/DashboardScreen` |
 | `05-settings.tsx` | Wired — exports `@/features/settings/SettingsScreen` |
 
-`account.tsx`, `inventory.tsx`, and `tax.tsx` are stack routes outside the tabs, opened from Settings.
+`account.tsx` and `tax.tsx` are stack routes outside the tabs, opened from Settings.
 
 ### Per-page settings routes
 
 The Settings tab's `Pages` section links to per-page settings screens (owning each page's toggles, e.g. the AI button):
 
 - `/settings/pages/sales`
-- `/settings/pages/buy`
+- `/settings/pages/buy` (shown as Stock)
 - `/settings/pages/udharo`
 - `/settings/pages/dashboard`
 

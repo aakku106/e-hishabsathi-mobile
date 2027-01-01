@@ -162,7 +162,7 @@ app/
 
             01-sales.tsx
 
-            02-purchases.tsx
+            02-stock.tsx
 
             03-udharo.tsx
 
@@ -172,7 +172,6 @@ app/
 
       account.tsx
 
-      inventory.tsx
 
       tax.tsx
 ```

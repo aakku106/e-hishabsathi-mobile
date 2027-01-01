@@ -2,21 +2,22 @@
 
 ## Status
 
-Not yet implemented — this folder only contains this README.
+Implemented (`SearchBar.tsx`).
 
-## Intended purpose
+## What it does
 
 A shared search input (magnifier icon + text field + clear button), typically paired with the implemented `useDebounce` hook (see [hooks/README.md](../../hooks/README.md)) so a feature's list-filter hook isn't re-querying SQLite on every keystroke.
 
-## Suggested shape
+## Props
 
-```tsx
-interface SearchBarProps {
-  value: string;
-  onChangeText: (text: string) => void;
-  placeholder?: string;
-}
-```
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `value` | `string` | yes | — |
+| `onChangeText` | `(text: string) => void` | yes | — |
+| `placeholder` | `string` | no | `"Search"` |
+| `backgroundColor`, `borderColor`, `textColor`, `placeholderColor`, `iconColor` | `string` | no | Light surface tokens |
+
+## How to use it
 
 ```tsx
 import SearchBar from "@/shared/components/SearchBar/SearchBar";

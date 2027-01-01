@@ -1,4 +1,4 @@
-type PageColors = {
+export type PageColors = {
   background: string;
   surface: string;
   surfaceAlt: string;
@@ -175,7 +175,7 @@ export const Colors_TaxPage: PageColors = {
 export const Colors_NavBar = {
   selected: {
     sales: "#2F7D68",
-    buy: "#B45309",
+    stock: "#B45309",
     udharo: "#E11D48",
     dashBoard: "#2F7D68",
     settings: "#1D4ED8",

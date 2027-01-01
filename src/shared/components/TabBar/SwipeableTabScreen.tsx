@@ -7,7 +7,7 @@ import { hapticSelection } from "@/shared/utils/haptics";
 /** Tab order, matching the `<Tabs.Screen>` order in `(tabs)/_layout.tsx`. */
 export const TAB_ROUTE_ORDER = [
   "01-sales",
-  "02-purchases",
+  "02-stock",
   "03-udharo",
   "04-dashboard",
   "05-settings",

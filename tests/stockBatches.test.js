@@ -2344,3 +2344,46 @@ test("batches, deliveries, corrections, removals, audits, and sales are owner-is
   expect(await stockRepo.fetchBatchAuditLog(aBatchId)).toHaveLength(1);
   expect(await salesRepo.fetchSalesEntries()).toEqual([]);
 });
+
+test("stock search matches product name, category, batch supplier, and exposes batch category on deliveries", async () => {
+  await freshDatabase();
+
+  await submitStockIn(
+    [
+      {
+        name: "Sugar",
+        category: "Grocery",
+        quantity: 5,
+        costPrice: 90,
+        sellingPrice: 120,
+      },
+      {
+        name: "Rice",
+        category: "Grain",
+        quantity: 3,
+        costPrice: 50,
+        sellingPrice: 70,
+      },
+    ],
+    "Acme Traders",
+  );
+
+  const namesFor = async (search) =>
+    (await inventoryRepo.fetchProductsPage(50, 0, search)).map(
+      (product) => product.name,
+    );
+
+  expect(await namesFor("sugar")).toEqual(["Sugar"]);
+  expect(await namesFor("grocery")).toEqual(["Sugar"]);
+  expect(await namesFor("acme")).toHaveLength(2);
+  expect(await namesFor("missing")).toEqual([]);
+
+  const deliveries = await stockRepo.fetchStockDeliveries();
+  expect(deliveries).toHaveLength(1);
+  expect(
+    deliveries[0].items.map((item) => [item.product, item.category]),
+  ).toEqual([
+    ["Sugar", "Grocery"],
+    ["Rice", "Grain"],
+  ]);
+});

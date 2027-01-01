@@ -43,13 +43,13 @@ export const NAV_TABS: Record<NavTabKey, NavTab> = {
     accentDeep: "#215A4A",
     softColor: withAlpha(Colors_NavBar.selected.sales, SOFT_TINT_ALPHA),
   },
-  buy: {
-    routeName: "02-purchases",
+  stock: {
+    routeName: "02-stock",
     icon: { material: "circle-outline", ios: "circle" },
     activeIcon: { material: "circle", ios: "circle.fill" },
-    accent: Colors_NavBar.selected.buy,
+    accent: Colors_NavBar.selected.stock,
     accentDeep: "#92400E",
-    softColor: withAlpha(Colors_NavBar.selected.buy, SOFT_TINT_ALPHA),
+    softColor: withAlpha(Colors_NavBar.selected.stock, SOFT_TINT_ALPHA),
   },
   udharo: {
     routeName: "03-udharo",

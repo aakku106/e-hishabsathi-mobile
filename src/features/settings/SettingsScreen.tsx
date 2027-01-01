@@ -54,8 +54,6 @@ const COPY = {
     preferences: "Preferences",
     general: "General",
     about: "About",
-    inventory: "Inventory",
-    products: "Products and stock",
     tax: "Tax / VAT",
     vat: "Monthly VAT summary",
     importGuestData: "Import guest data",
@@ -63,7 +61,7 @@ const COPY = {
       "Move guest sales, purchases, products and udharo into this account",
     pages: "Pages",
     sales: "Sales",
-    buy: "Buy",
+    stock: "Stock",
     udharo: "Udharo",
     dashboard: "Dashboard",
     strictInventory: "Only sell inventory items",
@@ -116,8 +114,6 @@ const COPY = {
     preferences: "प्राथमिकताहरू",
     general: "सामान्य",
     about: "बारेमा",
-    inventory: "इन्भेन्टरी",
-    products: "उत्पादन र स्टक",
     tax: "कर / VAT",
     vat: "मासिक VAT सारांश",
     importGuestData: "अतिथि डेटा आयात गर्नुहोस्",
@@ -125,7 +121,7 @@ const COPY = {
       "अतिथिका बिक्री, खरिद, उत्पादन र उधारो यो खातामा सार्नुहोस्",
     pages: "पृष्ठहरू",
     sales: "बिक्री",
-    buy: "खरिद",
+    stock: "स्टक",
     udharo: "उधारो",
     dashboard: "ड्यासबोर्ड",
     strictInventory: "इन्भेन्टरीका सामान मात्र बेच्नुहोस्",
@@ -407,30 +403,6 @@ export default function SettingsScreen() {
             <TouchableOpacity
               style={styles.linkRow}
               activeOpacity={0.8}
-              onPress={() => router.push("/inventory")}>
-              <View style={styles.linkIcon}>
-                <MaterialCommunityIcons
-                  name="package-variant-closed"
-                  size={20}
-                  color={colors.primary}
-                />
-              </View>
-              <View style={styles.linkTextWrap}>
-                <Text style={styles.settingLabel}>{copy.inventory}</Text>
-                <Text style={styles.settingHint}>{copy.products}</Text>
-              </View>
-              <MaterialCommunityIcons
-                name="chevron-right"
-                size={22}
-                color={colors.textMuted}
-              />
-            </TouchableOpacity>
-
-            <View style={styles.rowDivider} />
-
-            <TouchableOpacity
-              style={styles.linkRow}
-              activeOpacity={0.8}
               onPress={() => router.push("/tax")}>
               <View style={styles.linkIcon}>
                 <MaterialCommunityIcons
@@ -666,11 +638,11 @@ export default function SettingsScreen() {
             <View style={styles.rowDivider} />
 
             <SettingsLink
-              icon={NAV_TABS.buy.icon.material}
-              label={copy.buy}
+              icon={NAV_TABS.stock.icon.material}
+              label={copy.stock}
               colors={colors}
               styles={styles}
-              accent={NAV_TABS.buy.accent}
+              accent={NAV_TABS.stock.accent}
               onPress={() => router.push("/settings/pages/buy")}
             />
             <View style={styles.rowDivider} />

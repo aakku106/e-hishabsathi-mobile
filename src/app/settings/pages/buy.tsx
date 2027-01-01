@@ -1,1 +1,1 @@
-export { default } from "@/features/settings/pages/BuyPage";
+export { default } from "@/features/settings/pages/StockPage";

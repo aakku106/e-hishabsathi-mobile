@@ -31,7 +31,7 @@ export default function RootLayout() {
               screenOptions={{
                 headerShown: false,
                 // Consistent push transition for the stack routes opened from
-                // Settings (Inventory, Tax, Account) and between auth groups.
+                // Settings (Tax, Account) and between auth groups.
                 animation: "slide_from_right",
               }}
             />

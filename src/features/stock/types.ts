@@ -13,6 +13,7 @@ export type {
 export type StockDeliveryItem = {
   id: number;
   product: string;
+  category: string | null;
   productId: number | null;
   batchId: number | null;
   postSaleQuantityCorrections: number;

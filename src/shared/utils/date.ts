@@ -188,6 +188,22 @@ export function nepalMonthForDate(date: DateInput = new Date()): string {
   return createNepaliDate(date).format("MMMM");
 }
 
+const BS_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/**
+ * Formats a stored BS date (`YYYY-MM-DD`) for display, e.g.
+ * `2083-09-17` → `17 Poush 2083 BS`. Returns the input unchanged when it is
+ * not a BS date string so partial/legacy values never throw in lists.
+ */
+export function formatBsDate(value: string): string {
+  const match = BS_DATE_RE.exec(value.trim());
+  if (!match) return value;
+  const [, year, month, day] = match;
+  const monthName = NEPALI_MONTHS[Number(month) - 1];
+  if (!monthName) return value;
+  return `${Number(day)} ${monthName} ${year} BS`;
+}
+
 export function lastMonths(
   count: number,
   from: DateInput = new Date(),

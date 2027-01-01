@@ -24,7 +24,7 @@ import { SettingsToggleRow } from "@/features/settings/components/SettingsToggle
 import { persistSetting } from "@/features/settings/utils/persistSetting";
 import { PrimaryButton } from "@/shared/components/Button/PrimaryButton";
 
-export default function BuyPage() {
+export default function StockPage() {
   const { t } = useCopy();
   const { isDark } = useTheme();
   const colors = useMemo(
@@ -119,9 +119,9 @@ export default function BuyPage() {
 
   return (
     <SettingsPageShell
-      title={t("Buy")}
-      icon={NAV_TABS.buy.icon}
-      accent={NAV_TABS.buy.accent}>
+      title={t("Stock")}
+      icon={NAV_TABS.stock.icon}
+      accent={NAV_TABS.stock.accent}>
       <View style={styles.card}>
         <SettingsToggleRow
           label={t("AI assistant")}
@@ -129,7 +129,7 @@ export default function BuyPage() {
           value={aiAssistant.buy}
           onValueChange={handleAiToggle}
           colors={colors}
-          accent={NAV_TABS.buy.accent}
+          accent={NAV_TABS.stock.accent}
         />
         <View style={styles.rowDivider} />
         <SettingsToggleRow
@@ -138,21 +138,21 @@ export default function BuyPage() {
           value={aiVoiceEntry.buy}
           onValueChange={handleVoiceEntryToggle}
           colors={colors}
-          accent={NAV_TABS.buy.accent}
+          accent={NAV_TABS.stock.accent}
         />
         <View style={styles.rowDivider} />
         <SettingsToggleRow
-          label={t("Show recent buys")}
-          hint={t("Show the recent buys list on this page")}
+          label={t("Show recent deliveries")}
+          hint={t("Show the recent deliveries list on this page")}
           value={recent.buy}
           onValueChange={handleRecentToggle}
           colors={colors}
-          accent={NAV_TABS.buy.accent}
+          accent={NAV_TABS.stock.accent}
         />
         <PrimaryButton
           title={t("Reset to default")}
           onPress={handleResetToDefault}
-          gradient={[NAV_TABS.buy.accent, NAV_TABS.buy.accentDeep]}
+          gradient={[NAV_TABS.stock.accent, NAV_TABS.stock.accentDeep]}
           style={styles.resetButton}
         />
       </View>

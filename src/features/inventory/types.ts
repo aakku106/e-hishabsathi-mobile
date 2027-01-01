@@ -5,6 +5,7 @@ export type Product = {
   price: number;
   costPrice: number | null;
   stockQuantity: number;
+  batchCount: number;
   createdAt: string;
   updatedAt: string;
 };

@@ -4,15 +4,17 @@ import { memo, useMemo } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 import { PrimaryButton } from "@/shared/components/Button/PrimaryButton";
-import { Colors_InventoryPage } from "@/shared/constants/colors";
+import type { PageColors } from "@/shared/constants/colors";
 import { BorderWidth, Radius } from "@/shared/constants/radius";
 import { withAlpha } from "@/shared/constants/shadows";
 import { Spacing } from "@/shared/constants/spacing";
 import { FontSize, FontWeight } from "@/shared/constants/typography";
 import { formatCurrency } from "@/shared/utils/formatter";
 
-import { LOW_STOCK_THRESHOLD } from "../constants";
-import type { Product } from "../types";
+import { LOW_STOCK_THRESHOLD } from "@/features/inventory/constants";
+import type { Product } from "@/features/inventory/types";
+
+import { useBatchesForProduct } from "../hooks/useStock";
 
 type ProductDetailsSheetProps = {
   /**
@@ -21,7 +23,7 @@ type ProductDetailsSheetProps = {
    */
   product: Product | null;
   isPresented: boolean;
-  colors: typeof Colors_InventoryPage;
+  colors: PageColors;
   onDismiss: () => void;
   onEdit: (product: Product) => void;
   /** Confirmation and the actual delete live in the screen. */
@@ -31,11 +33,11 @@ type ProductDetailsSheetProps = {
 type DetailRow = {
   label: string;
   value: string;
-  /** Optional accent for values that carry a good/bad meaning (profit). */
+  /** Optional accent for values that carry a good/bad meaning. */
   color?: string;
 };
 
-function getStockStatus(stock: number, colors: typeof Colors_InventoryPage) {
+function getStockStatus(stock: number, colors: PageColors) {
   if (stock <= 0) {
     return { label: "Out of stock", color: colors.danger };
   }
@@ -46,13 +48,13 @@ function getStockStatus(stock: number, colors: typeof Colors_InventoryPage) {
 }
 
 /**
- * Product summary opened by tapping a row on the inventory list.
+ * Product summary opened by tapping a row on the Stock → Products list.
  *
  * The presentation is the native `@expo/ui` bottom sheet (a SwiftUI sheet on
  * iOS, a Material `ModalBottomSheet` on Android, a dialog on web) so the drag
  * indicator, backdrop, and dismiss gestures are the platform's own. The sheet's
  * children are regular React Native views, which keeps the content on the
- * inventory page tokens instead of a second design language.
+ * Stock page tokens instead of a second design language.
  */
 export const ProductDetailsSheet = memo(function ProductDetailsSheet({
   product,
@@ -64,15 +66,15 @@ export const ProductDetailsSheet = memo(function ProductDetailsSheet({
 }: ProductDetailsSheetProps) {
   const styles = useMemo(() => createStyles(colors), [colors]);
   const status = product ? getStockStatus(product.stockQuantity, colors) : null;
+  const { data: batches = [], isLoading: batchesLoading } = useBatchesForProduct(
+    product?.id,
+    isPresented && product !== null,
+  );
 
-  const profit =
-    product && product.costPrice !== null ?
-      product.price - product.costPrice
-    : null;
-  const margin =
-    profit !== null && product && product.price > 0 ?
-      Math.round((profit / product.price) * 100)
-    : null;
+  const stockValue = batches.reduce(
+    (sum, batch) => sum + (batch.costPrice ?? 0) * batch.currentQuantity,
+    0,
+  );
 
   const rows: DetailRow[] = [];
   if (product) {
@@ -91,17 +93,9 @@ export const ProductDetailsSheet = memo(function ProductDetailsSheet({
       },
       {
         label: "Stock value",
-        value: formatCurrency(product.price * product.stockQuantity),
+        value: batchesLoading ? "…" : formatCurrency(stockValue),
       },
     );
-
-    if (profit !== null && margin !== null) {
-      rows.push({
-        label: "Profit per unit",
-        value: `${profit >= 0 ? "" : "-"}${formatCurrency(Math.abs(profit))} · ${margin}%`,
-        color: profit >= 0 ? colors.success : colors.danger,
-      });
-    }
   }
 
   return (
@@ -158,6 +152,38 @@ export const ProductDetailsSheet = memo(function ProductDetailsSheet({
               ))}
             </View>
 
+            {batches.length > 0 && (
+              <View style={styles.batchesSection}>
+                <Text style={styles.batchesTitle}>
+                  Batches ({batches.length})
+                </Text>
+                {batches.slice(0, 5).map((batch) => (
+                  <View key={batch.id} style={styles.batchRow}>
+                    <View style={styles.batchHeader}>
+                      <Text style={styles.batchSupplier} numberOfLines={1}>
+                        {batch.supplier ?? "No supplier"}
+                      </Text>
+                      <Text style={styles.batchQuantity}>
+                        {batch.currentQuantity} left
+                      </Text>
+                    </View>
+                    <Text style={styles.batchMeta} numberOfLines={1}>
+                      {batch.category ?? "No category"} · Cost{" "}
+                      {batch.costPrice !== null ?
+                        formatCurrency(batch.costPrice)
+                      : "not set"}{" "}
+                      · Sell {formatCurrency(batch.sellingPrice)}
+                    </Text>
+                  </View>
+                ))}
+                {batches.length > 5 && (
+                  <Text style={styles.moreBatches}>
+                    +{batches.length - 5} more batch(es)
+                  </Text>
+                )}
+              </View>
+            )}
+
             <PrimaryButton
               title="Edit product"
               onPress={() => onEdit(product)}
@@ -198,7 +224,7 @@ export const ProductDetailsSheet = memo(function ProductDetailsSheet({
   );
 });
 
-function createStyles(colors: typeof Colors_InventoryPage) {
+function createStyles(colors: PageColors) {
   return StyleSheet.create({
     content: {
       gap: Spacing.lg,
@@ -267,6 +293,49 @@ function createStyles(colors: typeof Colors_InventoryPage) {
     divider: {
       height: BorderWidth.thin,
       backgroundColor: colors.border,
+    },
+    batchesSection: {
+      gap: Spacing.sm,
+    },
+    batchesTitle: {
+      color: colors.textPrimary,
+      fontSize: FontSize.md,
+      fontWeight: FontWeight.bold,
+    },
+    batchRow: {
+      borderRadius: Radius.md,
+      borderWidth: BorderWidth.thin,
+      borderColor: colors.border,
+      backgroundColor: colors.surfaceAlt,
+      paddingHorizontal: Spacing.md,
+      paddingVertical: Spacing.sm,
+      gap: 2,
+    },
+    batchHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: Spacing.sm,
+    },
+    batchSupplier: {
+      flex: 1,
+      color: colors.textPrimary,
+      fontSize: FontSize.sm,
+      fontWeight: FontWeight.semibold,
+    },
+    batchQuantity: {
+      color: colors.textPrimary,
+      fontSize: FontSize.sm,
+      fontWeight: FontWeight.bold,
+    },
+    batchMeta: {
+      color: colors.textMuted,
+      fontSize: FontSize.xs,
+    },
+    moreBatches: {
+      color: colors.textMuted,
+      fontSize: FontSize.xs,
+      fontWeight: FontWeight.medium,
     },
     editButton: {
       marginTop: Spacing.xs,
