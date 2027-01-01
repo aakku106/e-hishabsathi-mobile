@@ -2,6 +2,7 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -19,7 +20,7 @@ import { Spacing } from "@/shared/constants/spacing";
 import { FontSize, FontWeight } from "@/shared/constants/typography";
 import { useCopy } from "@/shared/i18n";
 import { useSettingsStore } from "@/store/settings.store";
-import { confirmAction, notify } from "@/shared/utils/dialogs";
+import { notify } from "@/shared/utils/dialogs";
 import type { DeviceTier } from "@/shared/utils/deviceTier";
 import { formatCurrency } from "@/shared/utils/formatter";
 import {
@@ -35,6 +36,8 @@ import { usePreviewStockIn, useSubmitStockIn } from "../hooks/useStock";
 import type { StockInInput, StockInPreviewRow } from "../types";
 import {
   buildStockInInput,
+  findStockInPriceConflictIndexes,
+  STOCK_IN_PRICE_CONFLICT_MESSAGE,
   StockInRowFormSchema,
   type StockInRowFormValues,
 } from "../validation";
@@ -64,6 +67,26 @@ type StockInRowDraft = {
   sellingPrice: string;
 };
 
+type PriceMismatchPromptState = {
+  baseInput: StockInInput;
+  preview: StockInPreviewRow[];
+  mismatches: StockInPreviewRow[];
+};
+
+function withoutConflictErrors(
+  errors: Record<string, string>,
+): Record<string, string> {
+  let changed = false;
+  const next = { ...errors };
+  for (const [key, value] of Object.entries(next)) {
+    if (value === STOCK_IN_PRICE_CONFLICT_MESSAGE) {
+      delete next[key];
+      changed = true;
+    }
+  }
+  return changed ? next : errors;
+}
+
 let rowCounter = 0;
 
 function createRowDraft(): StockInRowDraft {
@@ -91,6 +114,8 @@ export function StockInTab({ colors, tier }: StockInTabProps) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [priceMismatch, setPriceMismatch] =
+    useState<PriceMismatchPromptState | null>(null);
   const [isListening, setIsListening] = useState(false);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
 
@@ -131,10 +156,11 @@ export function StockInTab({ colors, tier }: StockInTabProps) {
   const clearFieldError = (rowId: string, field: string) => {
     const key = `${rowId}.${field}`;
     setErrors((previous) => {
-      if (!previous[key]) return previous;
-      const next = { ...previous };
-      delete next[key];
-      return next;
+      const next = withoutConflictErrors(previous);
+      if (!next[key]) return next;
+      const copy = { ...next };
+      delete copy[key];
+      return copy;
     });
   };
 
@@ -168,7 +194,7 @@ export function StockInTab({ colors, tier }: StockInTabProps) {
       ),
     );
     setErrors((previous) => {
-      const next = { ...previous };
+      const next = { ...withoutConflictErrors(previous) };
       delete next[`${rowId}.name`];
       delete next[`${rowId}.category`];
       return next;
@@ -190,7 +216,12 @@ export function StockInTab({ colors, tier }: StockInTabProps) {
     setErrors((previous) => {
       const next: Record<string, string> = {};
       for (const [key, value] of Object.entries(previous)) {
-        if (!key.startsWith(`${rowId}.`)) next[key] = value;
+        if (
+          !key.startsWith(`${rowId}.`) &&
+          value !== STOCK_IN_PRICE_CONFLICT_MESSAGE
+        ) {
+          next[key] = value;
+        }
       }
       return next;
     });
@@ -329,11 +360,14 @@ export function StockInTab({ colors, tier }: StockInTabProps) {
   };
 
   const handleSave = async () => {
-    if (isSaving) return;
+    if (isSaving || priceMismatch !== null) return;
     setSubmitError(null);
 
     const fieldErrors: Record<string, string> = {};
-    const validatedRows: StockInRowFormValues[] = [];
+    const validatedEntries: {
+      row: StockInRowDraft;
+      values: StockInRowFormValues;
+    }[] = [];
     for (const row of rows) {
       const parsed = StockInRowFormSchema.safeParse({
         name: row.name,
@@ -349,19 +383,36 @@ export function StockInTab({ colors, tier }: StockInTabProps) {
           if (!fieldErrors[key]) fieldErrors[key] = issue.message;
         }
       } else {
-        validatedRows.push(parsed.data);
+        validatedEntries.push({ row, values: parsed.data });
       }
     }
 
+    const validatedRows = validatedEntries.map((entry) => entry.values);
     if (Object.keys(fieldErrors).length > 0 || validatedRows.length === 0) {
       setErrors(fieldErrors);
       hapticError();
       return;
     }
 
-    setErrors({});
     const baseInput = buildStockInInput(supplier, validatedRows);
+    const conflictIndexes = findStockInPriceConflictIndexes(
+      baseInput.rows,
+      baseInput.supplier,
+    );
+    if (conflictIndexes.length > 0) {
+      for (const index of conflictIndexes) {
+        const rowId = validatedEntries[index]?.row.id;
+        if (rowId) {
+          fieldErrors[`${rowId}.sellingPrice`] =
+            STOCK_IN_PRICE_CONFLICT_MESSAGE;
+        }
+      }
+      setErrors(fieldErrors);
+      hapticError();
+      return;
+    }
 
+    setErrors({});
     setIsSaving(true);
     let preview: StockInPreviewRow[];
     try {
@@ -385,48 +436,42 @@ export function StockInTab({ colors, tier }: StockInTabProps) {
     }
 
     setIsSaving(false);
-    const lines = mismatches.map((row) => {
-      const categoryLabel = row.category ? ` (${row.category})` : "";
-      const existing =
-        row.existingSellingPrice !== null ?
-          formatCurrency(row.existingSellingPrice)
-        : "—";
-      return `• ${row.name}${categoryLabel}: existing ${existing}, entered ${formatCurrency(row.incomingSellingPrice)}`;
-    });
-    confirmAction({
-      title: "Update selling price?",
-      message:
-        `The selling price differs from the existing batch for:\n\n${lines.join("\n")}\n\n` +
-        "Update it for future sales? Choose Keep existing price to save the delivery without changing the batch price.",
-      confirmLabel: "Update selling price",
-      cancelLabel: "Keep existing price",
-      onConfirm: () => {
-        const updatedInput: StockInInput = {
-          ...baseInput,
-          rows: baseInput.rows.map((row, index) =>
-            preview[index]?.sellingPriceMismatch ?
+    setPriceMismatch({ baseInput, preview, mismatches });
+  };
+
+  const handlePriceMismatchChoice = (updatePrice: boolean) => {
+    const prompt = priceMismatch;
+    if (!prompt) return;
+    setPriceMismatch(null);
+    const input: StockInInput =
+      updatePrice ?
+        {
+          ...prompt.baseInput,
+          rows: prompt.baseInput.rows.map((row, index) =>
+            prompt.preview[index]?.sellingPriceMismatch ?
               { ...row, updateExistingSellingPrice: true }
             : row,
           ),
-        };
-        setIsSaving(true);
-        void persistInput(updatedInput).finally(() => setIsSaving(false));
-      },
-      onCancel: () => {
-        setIsSaving(true);
-        void persistInput(baseInput).finally(() => setIsSaving(false));
-      },
-    });
+        }
+      : prompt.baseInput;
+    setIsSaving(true);
+    void persistInput(input).finally(() => setIsSaving(false));
+  };
+
+  const dismissPriceMismatch = () => {
+    if (priceMismatch === null) return;
+    setPriceMismatch(null);
   };
 
   return (
-    <KeyboardAvoidingView
-      style={styles.flex}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <ScrollView
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}>
+    <>
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <ScrollView
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}>
         <View style={styles.formCard}>
           <Text style={styles.intro}>
             Record all products received in one delivery. Matching an existing
@@ -441,6 +486,7 @@ export function StockInTab({ colors, tier }: StockInTabProps) {
             onChangeText={(value) => {
               setSubmitError(null);
               setSupplier(value);
+              setErrors(withoutConflictErrors);
             }}
             labelColor={colors.textPrimary}
             inputBgColor={colors.inputBG}
@@ -662,9 +708,13 @@ export function StockInTab({ colors, tier }: StockInTabProps) {
               <Text style={styles.resetText}>{t("Reset")}</Text>
             </Pressable>
             <PrimaryButton
-              style={styles.saveButton}
+              style={[
+                styles.saveButton,
+                priceMismatch !== null && styles.disabledButton,
+              ]}
               title={t("Save stock in")}
               loading={isSaving}
+              disabled={priceMismatch !== null}
               onPress={() => {
                 void handleSave();
               }}
@@ -677,7 +727,92 @@ export function StockInTab({ colors, tier }: StockInTabProps) {
           )}
         </View>
       </ScrollView>
-    </KeyboardAvoidingView>
+      </KeyboardAvoidingView>
+
+      <Modal
+        animationType="fade"
+        transparent
+        visible={priceMismatch !== null}
+        onRequestClose={dismissPriceMismatch}>
+        <View style={styles.modalOverlay}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss selling price prompt"
+            onPress={dismissPriceMismatch}
+            style={StyleSheet.absoluteFill}
+          />
+          {priceMismatch && (
+            <View accessibilityViewIsModal style={styles.modalCard}>
+              <View style={styles.modalIconBadge}>
+                <MaterialCommunityIcons
+                  name="alert-circle-outline"
+                  size={24}
+                  color={colors.primary}
+                />
+              </View>
+              <Text style={styles.modalTitle}>Update selling price?</Text>
+              <Text style={styles.modalBody}>
+                The selling price differs from the existing batch for:
+              </Text>
+              <View style={styles.modalLines}>
+                {priceMismatch.mismatches.map((row) => {
+                  const categoryLabel =
+                    row.category ? ` (${row.category})` : "";
+                  const existing =
+                    row.existingSellingPrice !== null ?
+                      formatCurrency(row.existingSellingPrice)
+                    : "—";
+                  return (
+                    <Text key={row.index} style={styles.modalLineText}>
+                      • {row.name}
+                      {categoryLabel}: existing {existing}, entered{" "}
+                      {formatCurrency(row.incomingSellingPrice)}
+                    </Text>
+                  );
+                })}
+              </View>
+              <Text style={styles.modalHint}>
+                Updating changes future sales only. Keeping the existing price
+                saves this delivery without changing the batch price.
+              </Text>
+              <View style={styles.modalButtons}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => handlePriceMismatchChoice(true)}
+                  style={({ pressed }) => [
+                    styles.modalPrimaryButton,
+                    pressed && styles.modalButtonPressed,
+                  ]}>
+                  <Text style={styles.modalPrimaryText}>
+                    {t("Update price")}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => handlePriceMismatchChoice(false)}
+                  style={({ pressed }) => [
+                    styles.modalSecondaryButton,
+                    pressed && styles.modalButtonPressed,
+                  ]}>
+                  <Text style={styles.modalSecondaryText}>
+                    {t("Keep existing price")}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={dismissPriceMismatch}
+                  style={({ pressed }) => [
+                    styles.modalBackButton,
+                    pressed && styles.modalButtonPressed,
+                  ]}>
+                  <Text style={styles.modalBackText}>{t("Go back")}</Text>
+                </Pressable>
+              </View>
+            </View>
+          )}
+        </View>
+      </Modal>
+    </>
   );
 }
 
@@ -974,6 +1109,109 @@ function createStyles(colors: PageColors, tier: DeviceTier) {
     },
     saveButton: {
       flex: 1.4,
+    },
+    disabledButton: {
+      opacity: 0.5,
+    },
+    modalOverlay: {
+      flex: 1,
+      justifyContent: "center",
+      backgroundColor: "rgba(15, 23, 42, 0.6)",
+      padding: Spacing.lg,
+    },
+    modalCard: {
+      width: "100%",
+      maxWidth: 480,
+      alignSelf: "center",
+      backgroundColor: colors.surface,
+      borderRadius: Radius.xl,
+      borderWidth: BorderWidth.thin,
+      borderColor: colors.border,
+      padding: Spacing.xl,
+      gap: Spacing.md,
+    },
+    modalIconBadge: {
+      width: 44,
+      height: 44,
+      borderRadius: Radius.pill,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: colors.primarySoft,
+    },
+    modalTitle: {
+      color: colors.textPrimary,
+      fontSize: FontSize.xl,
+      fontWeight: FontWeight.bold,
+    },
+    modalBody: {
+      color: colors.textSecondary,
+      fontSize: FontSize.md,
+      lineHeight: 21,
+    },
+    modalLines: {
+      backgroundColor: colors.surfaceAlt,
+      borderRadius: Radius.md,
+      borderWidth: BorderWidth.thin,
+      borderColor: colors.border,
+      padding: Spacing.md,
+      gap: Spacing.xs,
+    },
+    modalLineText: {
+      color: colors.textPrimary,
+      fontSize: FontSize.sm,
+      fontWeight: FontWeight.semibold,
+      lineHeight: 19,
+    },
+    modalHint: {
+      color: colors.textMuted,
+      fontSize: FontSize.sm,
+      lineHeight: 18,
+    },
+    modalButtons: {
+      gap: Spacing.sm,
+      marginTop: Spacing.xs,
+    },
+    modalPrimaryButton: {
+      minHeight: 50,
+      borderRadius: Radius.md,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: colors.primary,
+      paddingHorizontal: Spacing.md,
+    },
+    modalPrimaryText: {
+      color: colors.onPrimary,
+      fontSize: FontSize.md,
+      fontWeight: FontWeight.bold,
+    },
+    modalSecondaryButton: {
+      minHeight: 50,
+      borderRadius: Radius.md,
+      alignItems: "center",
+      justifyContent: "center",
+      borderWidth: BorderWidth.base,
+      borderColor: colors.primary,
+      backgroundColor: colors.surface,
+      paddingHorizontal: Spacing.md,
+    },
+    modalSecondaryText: {
+      color: colors.primary,
+      fontSize: FontSize.md,
+      fontWeight: FontWeight.bold,
+    },
+    modalBackButton: {
+      minHeight: 44,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: Spacing.md,
+    },
+    modalBackText: {
+      color: colors.textSecondary,
+      fontSize: FontSize.md,
+      fontWeight: FontWeight.semibold,
+    },
+    modalButtonPressed: {
+      opacity: 0.75,
     },
   });
 }

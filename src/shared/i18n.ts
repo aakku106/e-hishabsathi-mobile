@@ -26,6 +26,9 @@ const translations: Record<string, string> = {
   "Supplier (optional)|आपूर्तिकर्ता (वैकल्पिक)": "Supplier (optional)",
   "Add row|पङ्क्ति थप्नुहोस्": "Add row",
   "Save stock in|स्टक इन सुरक्षित गर्नुहोस्": "Save stock in",
+  "Update price|मूल्य अद्यावधिक गर्नुहोस्": "Update price",
+  "Keep existing price|पुरानै मूल्य राख्नुहोस्": "Keep existing price",
+  "Go back|पछाडि जानुहोस्": "Go back",
   "Recent deliveries|हालका डेलिभरीहरू": "Recent deliveries",
   "No deliveries yet. Use Stock In to record a delivery.|अहिलेसम्म कुनै डेलिभरी छैन। डेलिभरी रेकर्ड गर्न स्टक इन प्रयोग गर्नुहोस्।":
     "No deliveries yet. Use Stock In to record a delivery.",

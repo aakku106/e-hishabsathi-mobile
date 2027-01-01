@@ -13,6 +13,10 @@ import {
   recalculateProductStock,
 } from "@/database/products";
 import {
+  findStockInPriceConflictIndexes,
+  STOCK_IN_PRICE_CONFLICT_MESSAGE,
+} from "@/database/stockInRules";
+import {
   formatLocalDate,
   toBsDate,
   toSqliteTimestamp,
@@ -263,10 +267,14 @@ export async function previewStockInMatches(
   ownerId = getActiveOwnerId(),
 ): Promise<StockInPreviewRow[]> {
   const supplier = normalizeOptionalText(input.supplier);
+  const rows = input.rows.map(normalizeStockInRow);
+  if (findStockInPriceConflictIndexes(rows, supplier).length > 0) {
+    throw new Error(STOCK_IN_PRICE_CONFLICT_MESSAGE);
+  }
   const preview: StockInPreviewRow[] = [];
 
-  for (let index = 0; index < input.rows.length; index += 1) {
-    const row = normalizeStockInRow(input.rows[index]);
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index];
     const match = await findMatchingBatch(
       db,
       {
@@ -308,6 +316,9 @@ export async function runStockIn(
 
   const supplier = normalizeOptionalText(input.supplier);
   const rows = input.rows.map(normalizeStockInRow);
+  if (findStockInPriceConflictIndexes(rows, supplier).length > 0) {
+    throw new Error(STOCK_IN_PRICE_CONFLICT_MESSAGE);
+  }
 
   const now = dayjs();
   const entryDate = formatLocalDate(now.toDate());

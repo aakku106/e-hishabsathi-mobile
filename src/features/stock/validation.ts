@@ -1,6 +1,16 @@
 import { z } from "zod";
 
+import {
+  findStockInPriceConflictIndexes,
+  STOCK_IN_PRICE_CONFLICT_MESSAGE,
+} from "@/database/stockInRules";
+
 import type { StockInInput } from "./types";
+
+export {
+  findStockInPriceConflictIndexes,
+  STOCK_IN_PRICE_CONFLICT_MESSAGE,
+};
 
 const numericString = (message: string) =>
   z

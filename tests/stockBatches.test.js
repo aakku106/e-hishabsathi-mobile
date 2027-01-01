@@ -2387,3 +2387,61 @@ test("stock search matches product name, category, batch supplier, and exposes b
     ["Rice", "Grain"],
   ]);
 });
+
+test("stock in rejects duplicate batch rows with different selling prices", async () => {
+  await freshDatabase();
+  const before = {
+    deliveries: await countRows("stock_deliveries"),
+    batches: await countRows("stock_batches"),
+    products: await countRows("products"),
+    purchases: await countRows("purchase_entries"),
+  };
+
+  const conflictingRows = [
+    {
+      name: "Sugar",
+      category: "Grocery",
+      quantity: 5,
+      costPrice: 90,
+      sellingPrice: 120,
+    },
+    {
+      name: " sugar ",
+      category: " GROCERY ",
+      quantity: 2,
+      costPrice: 90,
+      sellingPrice: 130,
+    },
+  ];
+
+  await expect(
+    stockRepo.previewStockIn({ supplier: " Acme ", rows: conflictingRows }),
+  ).rejects.toThrow(
+    "Rows with the same product, category, supplier and cost must have the same selling price",
+  );
+  await expect(
+    stockRepo.submitStockIn({ supplier: "Acme", rows: conflictingRows }),
+  ).rejects.toThrow(
+    "Rows with the same product, category, supplier and cost must have the same selling price",
+  );
+
+  expect({
+    deliveries: await countRows("stock_deliveries"),
+    batches: await countRows("stock_batches"),
+    products: await countRows("products"),
+    purchases: await countRows("purchase_entries"),
+  }).toEqual(before);
+
+  // Matching rows with the same selling price are allowed in one delivery.
+  const result = await stockRepo.submitStockIn({
+    supplier: "Acme",
+    rows: conflictingRows.map((row) => ({ ...row, sellingPrice: 120 })),
+  });
+  expect(result.batchIds).toHaveLength(2);
+  expect(new Set(result.batchIds).size).toBe(1);
+  expect(await getBatch(result.batchIds[0])).toMatchObject({
+    receivedQuantity: 7,
+    currentQuantity: 7,
+    sellingPrice: 120,
+  });
+});
