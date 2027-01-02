@@ -1,3 +1,5 @@
+import type { Batch, BatchAuditEntry } from "@/database/batches";
+
 export type {
   Batch,
   BatchAuditEntry,
@@ -10,12 +12,20 @@ export type {
   StockRemovalInput,
 } from "@/database/batches";
 
+export {
+  CORRECTION_REASONS,
+  MAX_POST_SALE_CORRECTIONS,
+  REMOVAL_REASONS,
+} from "@/database/batches";
+
 export type StockDeliveryItem = {
   id: number;
   product: string;
   category: string | null;
   productId: number | null;
   batchId: number | null;
+  deliveryId: number | null;
+  supplier: string | null;
   postSaleQuantityCorrections: number;
   quantity: number;
   price: number;
@@ -36,8 +46,8 @@ export type StockDelivery = {
 };
 
 export type BatchHistory = {
-  batch: import("@/database/batches").Batch;
+  batch: Batch;
   soldQuantity: number;
   purchases: StockDeliveryItem[];
-  audit: import("@/database/batches").BatchAuditEntry[];
+  audit: BatchAuditEntry[];
 };

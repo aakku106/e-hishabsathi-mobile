@@ -46,6 +46,7 @@ import {
 import type { CreateProductInput, Product } from "@/features/inventory/types";
 import { CreateProductSchema } from "@/features/inventory/validation";
 
+import { BatchDetailModal } from "./BatchDetailModal";
 import { ProductDetailsSheet } from "./ProductDetailsSheet";
 
 const lowStockColors = {
@@ -72,6 +73,8 @@ export function StockProductsTab({
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [detailsProduct, setDetailsProduct] = useState<Product | null>(null);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
+  const [pendingBatchId, setPendingBatchId] = useState<number | null>(null);
+  const [batchDetailId, setBatchDetailId] = useState<number | null>(null);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search, 300);
   const [name, setName] = useState("");
@@ -169,11 +172,33 @@ export function StockProductsTab({
 
   const handleOpenDetails = useCallback((product: Product) => {
     hapticSelection();
+    setPendingBatchId(null);
     setDetailsProduct(product);
     setIsDetailsOpen(true);
   }, []);
 
   const handleCloseDetails = useCallback(() => setIsDetailsOpen(false), []);
+
+  const handleOpenBatch = useCallback((batchId: number) => {
+    hapticSelection();
+    setIsDetailsOpen(false);
+    setPendingBatchId(batchId);
+  }, []);
+
+  const handleCloseBatchDetail = useCallback(() => setBatchDetailId(null), []);
+
+  /**
+   * Open the full-screen batch modal only after the native product sheet has
+   * dismissed; presenting two modals at once breaks on iOS.
+   */
+  useEffect(() => {
+    if (isDetailsOpen || pendingBatchId === null) return;
+    const timeout = setTimeout(() => {
+      setBatchDetailId(pendingBatchId);
+      setPendingBatchId(null);
+    }, 400);
+    return () => clearTimeout(timeout);
+  }, [isDetailsOpen, pendingBatchId]);
 
   /** "Edit product" inside the sheet: close it and reveal the edit form. */
   const handleEditFromDetails = useCallback((product: Product) => {
@@ -582,6 +607,14 @@ export function StockProductsTab({
         onDismiss={handleCloseDetails}
         onEdit={handleEditFromDetails}
         onDelete={handleDeleteProduct}
+        onOpenBatch={handleOpenBatch}
+      />
+
+      <BatchDetailModal
+        batchId={batchDetailId}
+        visible={batchDetailId !== null}
+        colors={colors}
+        onClose={handleCloseBatchDetail}
       />
     </>
   );

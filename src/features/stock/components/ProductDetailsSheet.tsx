@@ -1,7 +1,13 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { BottomSheet, RNHostView } from "@expo/ui";
 import { memo, useMemo } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import {
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 
 import { PrimaryButton } from "@/shared/components/Button/PrimaryButton";
 import type { PageColors } from "@/shared/constants/colors";
@@ -31,6 +37,8 @@ type ProductDetailsSheetProps = {
   onEdit: (product: Product) => void;
   /** Confirmation and the actual delete live in the screen. */
   onDelete: (product: Product) => void;
+  /** Opens the full-screen batch detail/history after this sheet closes. */
+  onOpenBatch: (batchId: number) => void;
 };
 
 type DetailRow = {
@@ -67,6 +75,7 @@ export const ProductDetailsSheet = memo(function ProductDetailsSheet({
   onDismiss,
   onEdit,
   onDelete,
+  onOpenBatch,
 }: ProductDetailsSheetProps) {
   const styles = useMemo(() => createStyles(colors), [colors]);
   const status = product ? getStockStatus(product.stockQuantity, colors) : null;
@@ -163,33 +172,49 @@ export const ProductDetailsSheet = memo(function ProductDetailsSheet({
                 <Text style={styles.batchesTitle}>
                   Batches ({batches.length})
                 </Text>
-                {batches.slice(0, 5).map((batch) => (
-                  <View key={batch.id} style={styles.batchRow}>
-                    <View style={styles.batchHeader}>
-                      <Text style={styles.batchSupplier} numberOfLines={1}>
-                        {batch.supplier ?? "No supplier"}
-                      </Text>
-                      <Text style={styles.batchQuantity}>
-                        {batch.currentQuantity} left
-                      </Text>
-                    </View>
-                    <Text style={styles.batchMeta} numberOfLines={1}>
-                      {showCategory ?
-                        `${categoryDisplayLabel(batch.category)} · `
-                      : ""}
-                      Cost{" "}
-                      {batch.costPrice !== null ?
-                        formatCurrency(batch.costPrice)
-                      : "not set"}{" "}
-                      · Sell {formatCurrency(batch.sellingPrice)}
-                    </Text>
-                  </View>
-                ))}
-                {batches.length > 5 && (
-                  <Text style={styles.moreBatches}>
-                    +{batches.length - 5} more batch(es)
-                  </Text>
-                )}
+                <ScrollView
+                  style={styles.batchList}
+                  contentContainerStyle={styles.batchListContent}
+                  nestedScrollEnabled
+                  showsVerticalScrollIndicator={false}>
+                  {batches.map((batch) => (
+                    <TouchableOpacity
+                      key={batch.id}
+                      activeOpacity={0.8}
+                      accessibilityRole="button"
+                      accessibilityLabel={`View batch ${
+                        batch.supplier ?? "No supplier"
+                      }`}
+                      onPress={() => onOpenBatch(batch.id)}
+                      style={styles.batchRow}>
+                      <View style={styles.batchRowContent}>
+                        <View style={styles.batchHeader}>
+                          <Text style={styles.batchSupplier} numberOfLines={1}>
+                            {batch.supplier ?? "No supplier"}
+                          </Text>
+                          <Text style={styles.batchQuantity}>
+                            {batch.currentQuantity} left
+                          </Text>
+                        </View>
+                        <Text style={styles.batchMeta} numberOfLines={1}>
+                          {showCategory ?
+                            `${categoryDisplayLabel(batch.category)} · `
+                          : ""}
+                          Cost{" "}
+                          {batch.costPrice !== null ?
+                            formatCurrency(batch.costPrice)
+                          : "not set"}{" "}
+                          · Sell {formatCurrency(batch.sellingPrice)}
+                        </Text>
+                      </View>
+                      <MaterialCommunityIcons
+                        name="chevron-right"
+                        size={20}
+                        color={colors.textMuted}
+                      />
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
               </View>
             )}
 
@@ -311,13 +336,26 @@ function createStyles(colors: PageColors) {
       fontSize: FontSize.md,
       fontWeight: FontWeight.bold,
     },
+    batchList: {
+      maxHeight: 300,
+    },
+    batchListContent: {
+      gap: Spacing.sm,
+      paddingBottom: 2,
+    },
     batchRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: Spacing.sm,
       borderRadius: Radius.md,
       borderWidth: BorderWidth.thin,
       borderColor: colors.border,
       backgroundColor: colors.surfaceAlt,
       paddingHorizontal: Spacing.md,
       paddingVertical: Spacing.sm,
+    },
+    batchRowContent: {
+      flex: 1,
       gap: 2,
     },
     batchHeader: {
@@ -340,11 +378,6 @@ function createStyles(colors: PageColors) {
     batchMeta: {
       color: colors.textMuted,
       fontSize: FontSize.xs,
-    },
-    moreBatches: {
-      color: colors.textMuted,
-      fontSize: FontSize.xs,
-      fontWeight: FontWeight.medium,
     },
     editButton: {
       marginTop: Spacing.xs,

@@ -31,6 +31,8 @@ type PurchaseItemRow = {
   category: string | null;
   product_id: number | null;
   batch_id: number | null;
+  delivery_id: number | null;
+  supplier: string | null;
   post_sale_quantity_corrections: number;
   quantity: number;
   price: number;
@@ -46,6 +48,8 @@ function mapDeliveryItem(row: PurchaseItemRow): StockDeliveryItem {
     category: row.category,
     productId: row.product_id,
     batchId: row.batch_id,
+    deliveryId: row.delivery_id,
+    supplier: row.supplier,
     postSaleQuantityCorrections: row.post_sale_quantity_corrections,
     quantity: row.quantity,
     price: row.price,
@@ -156,10 +160,12 @@ export async function fetchBatchHistory(
   const soldQuantity = await fetchBatchSoldQuantity(db, batchId, ownerId);
   const purchases = await db.getAllAsync<PurchaseItemRow>(
     `SELECT p.id, p.product, b.category AS category, p.product_id, p.batch_id,
-            p.post_sale_quantity_corrections, p.quantity, p.price, p.amount,
-            p.purchased_at, p.bs_date
+            p.delivery_id, d.supplier AS supplier, p.post_sale_quantity_corrections,
+            p.quantity, p.price, p.amount, p.purchased_at, p.bs_date
      FROM purchase_entries p
      LEFT JOIN stock_batches b ON b.id = p.batch_id AND b.owner_id = p.owner_id
+     LEFT JOIN stock_deliveries d
+       ON d.id = p.delivery_id AND d.owner_id = p.owner_id
      WHERE p.owner_id = ? AND p.batch_id = ?
      ORDER BY p.purchased_at DESC, p.id DESC`,
     ownerId,
@@ -207,10 +213,10 @@ export async function fetchStockDeliveries(
 
   if (deliveries.length === 0) return [];
 
-  const items = await db.getAllAsync<PurchaseItemRow & { delivery_id: number }>(
+  const items = await db.getAllAsync<PurchaseItemRow>(
     `SELECT p.id, p.product, b.category AS category, p.product_id, p.batch_id,
-            p.delivery_id, p.post_sale_quantity_corrections, p.quantity, p.price,
-            p.amount, p.purchased_at, p.bs_date
+            p.delivery_id, d.supplier AS supplier, p.post_sale_quantity_corrections,
+            p.quantity, p.price, p.amount, p.purchased_at, p.bs_date
      FROM purchase_entries p
      JOIN stock_deliveries d ON d.id = p.delivery_id AND d.owner_id = p.owner_id
      LEFT JOIN stock_batches b ON b.id = p.batch_id AND b.owner_id = p.owner_id
@@ -223,9 +229,11 @@ export async function fetchStockDeliveries(
 
   const itemsByDelivery = new Map<number, StockDeliveryItem[]>();
   for (const item of items) {
-    const list = itemsByDelivery.get(item.delivery_id) ?? [];
+    const deliveryId = item.delivery_id;
+    if (deliveryId === null) continue;
+    const list = itemsByDelivery.get(deliveryId) ?? [];
     list.push(mapDeliveryItem(item));
-    itemsByDelivery.set(item.delivery_id, list);
+    itemsByDelivery.set(deliveryId, list);
   }
 
   return deliveries.map((delivery) => {

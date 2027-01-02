@@ -122,6 +122,111 @@ const translations: Record<string, string> = {
   "No sales data yet|अहिलेसम्म बिक्री डेटा छैन": "No sales data yet",
   "on|चालु": "on",
   "off|बन्द": "off",
+  "Batch details|ब्याच विवरण": "Batch details",
+  "Not set|सेट गरिएको छैन": "Not set",
+  "Stock value|स्टक मूल्य": "Stock value",
+  "Reason|कारण": "Reason",
+  "Retry|फेरि प्रयास गर्नुहोस्": "Retry",
+  "Other|अन्य": "Other",
+  "Damaged|बिग्रिएको": "Damaged",
+  "Lost or stolen|हराएको वा चोरिएको": "Lost or stolen",
+  "Returned to supplier|आपूर्तिकर्तालाई फिर्ता": "Returned to supplier",
+  "Typing mistake|टाइप गर्दाको गल्ती": "Typing mistake",
+  "Miscounted|गलत गणना": "Miscounted",
+  "Wrong bill|गलत बिल": "Wrong bill",
+  "Cost corrected|लागत सुधारियो": "Cost corrected",
+  "Quantity corrected|परिमाण सुधारियो": "Quantity corrected",
+  "Stock removed|स्टक हटाइयो": "Stock removed",
+  "unit|इकाइ": "unit",
+  "units|इकाइहरू": "units",
+  "used|प्रयोग भएको": "used",
+  "Corrections|सुधारहरू": "Corrections",
+  "Sold|बिक्री भएको": "Sold",
+  "Removed|हटाइएको": "Removed",
+  "Current stock|हालको स्टक": "Current stock",
+  "Received quantity|प्राप्त परिमाण": "Received quantity",
+  "Edit selling price|बिक्री मूल्य सम्पादन गर्नुहोस्": "Edit selling price",
+  "Changes apply to later sales only.|परिवर्तन पछिका बिक्रीमा मात्र लागू हुन्छ।":
+    "Changes apply to later sales only.",
+  "Save selling price|बिक्री मूल्य सुरक्षित गर्नुहोस्": "Save selling price",
+  "Save correction|सुधार सुरक्षित गर्नुहोस्": "Save correction",
+  "Correction saved|सुधार सुरक्षित भयो": "Correction saved",
+  "Selling price updated. Earlier sales keep their recorded price.|बिक्री मूल्य अद्यावधिक भयो। पहिलेका बिक्रीले दर्ता भएको मूल्य राख्छन्।":
+    "Selling price updated. Earlier sales keep their recorded price.",
+  "Selling price must be zero or more|बिक्री मूल्य शून्य वा बढी हुनुपर्छ":
+    "Selling price must be zero or more",
+  "No changes to save|सुरक्षित गर्न परिवर्तन छैन": "No changes to save",
+  "Could not update the selling price. Please try again.|बिक्री मूल्य अद्यावधिक गर्न सकिएन। कृपया फेरि प्रयास गर्नुहोस्।":
+    "Could not update the selling price. Please try again.",
+  "Cost price must be zero or more|लागत मूल्य शून्य वा बढी हुनुपर्छ":
+    "Cost price must be zero or more",
+  "Quantity must be zero or more|परिमाण शून्य वा बढी हुनुपर्छ":
+    "Quantity must be zero or more",
+  "Quantity must be greater than zero|परिमाण शून्यभन्दा बढी हुनुपर्छ":
+    "Quantity must be greater than zero",
+  "Enter a corrected cost or quantity|सुधारिएको लागत वा परिमाण लेख्नुहोस्":
+    "Enter a corrected cost or quantity",
+  "Choose a delivery to correct|सुधार गर्न डेलिभरी छान्नुहोस्":
+    "Choose a delivery to correct",
+  "Choose a correction reason|सुधारको कारण छान्नुहोस्":
+    "Choose a correction reason",
+  "Choose a removal reason|हटाउने कारण छान्नुहोस्": "Choose a removal reason",
+  "Describe the reason for Other|अन्यको कारण लेख्नुहोस्":
+    "Describe the reason for Other",
+  "This batch has already used both cost corrections|यो ब्याचले दुवै लागत सुधार प्रयोग गरिसक्यो":
+    "This batch has already used both cost corrections",
+  "This delivery line has already used both quantity corrections|यो डेलिभरी लाइनले दुवै परिमाण सुधार प्रयोग गरिसक्यो":
+    "This delivery line has already used both quantity corrections",
+  "Could not save the correction. Please try again.|सुधार सुरक्षित गर्न सकिएन। कृपया फेरि प्रयास गर्नुहोस्।":
+    "Could not save the correction. Please try again.",
+  "Enter a quantity to remove|हटाउने परिमाण लेख्नुहोस्":
+    "Enter a quantity to remove",
+  "Cannot remove more than the current stock|हालको स्टकभन्दा बढी हटाउन सकिँदैन":
+    "Cannot remove more than the current stock",
+  "Stock removal saved|स्टक हटाइएको सुरक्षित भयो": "Stock removal saved",
+  "Could not remove stock. Please try again.|स्टक हटाउन सकिएन। कृपया फेरि प्रयास गर्नुहोस्।":
+    "Could not remove stock. Please try again.",
+  "Cost corrections left|लागत सुधार बाँकी": "Cost corrections left",
+  "Delivery line corrections left|डेलिभरी लाइन सुधार बाँकी":
+    "Delivery line corrections left",
+  "Each delivery line has its own 2-correction limit. Select a delivery to see what remains.|प्रत्येक डेलिभरी लाइनको आ-आफ्नो २ सुधार सीमा छ। बाँकी हेर्न डेलिभरी छान्नुहोस्।":
+    "Each delivery line has its own 2-correction limit. Select a delivery to see what remains.",
+  "No sale yet — corrections are unlimited.|अहिलेसम्म कुनै बिक्री छैन — सुधार असीमित छन्।":
+    "No sale yet — corrections are unlimited.",
+  "Saving cost and quantity together uses one of each allowance.|लागत र परिमाण सँगै सुरक्षित गर्दा प्रत्येकको एक अवसर प्रयोग हुन्छ।":
+    "Saving cost and quantity together uses one of each allowance.",
+  "Entering a missing cost for the first time is free.|पहिलो पटक हराएको लागत राख्दा सुधार गणना हुँदैन।":
+    "Entering a missing cost for the first time is free.",
+  "Corrected cost price|सुधारिएको लागत मूल्य": "Corrected cost price",
+  "Leave blank to keep current|हालको राख्न खाली छोड्नुहोस्":
+    "Leave blank to keep current",
+  "Corrected received quantity|सुधारिएको प्राप्त परिमाण":
+    "Corrected received quantity",
+  "Choose delivery line|डेलिभरी लाइन छान्नुहोस्": "Choose delivery line",
+  "No deliveries for this batch.|यो ब्याचका लागि कुनै डेलिभरी छैन।":
+    "No deliveries for this batch.",
+  "Describe the reason|कारण लेख्नुहोस्": "Describe the reason",
+  "Required for Other|अन्यका लागि आवश्यक": "Required for Other",
+  "Only Other needs a note.|अन्य छान्दा मात्र नोट आवश्यक हुन्छ।":
+    "Only Other needs a note.",
+  "Remove stock|स्टक हटाउनुहोस्": "Remove stock",
+  "Removal does not change profit or COGS because it creates no sale or purchase. Stock units and stock value drop by removed quantity × batch cost. Purchase and tax totals stay unchanged, low stock may be triggered, and removed quantity lowers the minimum received quantity allowed for corrections.|हटाउँदा कुनै बिक्री वा खरिद नबन्ने हुँदा नाफा वा COGS परिवर्तन हुँदैन। स्टक इकाइ र स्टक मूल्य हटाइएको परिमाण × ब्याच लागतले घट्छ। खरिद र कर कुल परिवर्तन हुँदैन, कम स्टक देखा पर्न सक्छ, र हटाइएको परिमाणले सुधारका लागि अनुमति दिइएको न्यूनतम प्राप्त परिमाण घटाउँछ।":
+    "Removal does not change profit or COGS because it creates no sale or purchase. Stock units and stock value drop by removed quantity × batch cost. Purchase and tax totals stay unchanged, low stock may be triggered, and removed quantity lowers the minimum received quantity allowed for corrections.",
+  "Quantity to remove|हटाउने परिमाण": "Quantity to remove",
+  "Deliveries|डेलिभरीहरू": "Deliveries",
+  "Every delivery for this batch is listed.|यो ब्याचको प्रत्येक डेलिभरी सूचीबद्ध छ।":
+    "Every delivery for this batch is listed.",
+  "quantity corrections used|परिमाण सुधार प्रयोग भएको":
+    "quantity corrections used",
+  "Audit history|अडिट इतिहास": "Audit history",
+  "Append-only record of corrections and removals.|सुधार र हटाइएका घटनाहरूको अपरिवर्तनीय रेकर्ड।":
+    "Append-only record of corrections and removals.",
+  "No corrections or removals yet.|अहिलेसम्म कुनै सुधार वा हटाइएको छैन।":
+    "No corrections or removals yet.",
+  "Could not load batch history|ब्याच इतिहास लोड गर्न सकिएन":
+    "Could not load batch history",
+  "Unknown error|अज्ञात त्रुटि": "Unknown error",
+  "Batch not found|ब्याच भेटिएन": "Batch not found",
 };
 
 export function translate(text: string, language: "en" | "np"): string {

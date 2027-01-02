@@ -682,7 +682,7 @@ export async function correctBatch(
           input.costPrice
         : quantityTarget.price;
 
-      await txn.runAsync(
+      const quantityUpdate = await txn.runAsync(
         `UPDATE purchase_entries
          SET quantity = ?, amount = ?, post_sale_quantity_corrections = ?
          WHERE id = ? AND owner_id = ?`,
@@ -692,10 +692,18 @@ export async function correctBatch(
         quantityTarget.id,
         ownerId,
       );
+      if ((quantityUpdate.changes ?? 0) === 0) {
+        throw new Error("Delivery line not found for this batch");
+      }
     }
 
     if (costChanged || quantityChanged) {
-      await txn.runAsync(
+      if (nextCurrent < 0) {
+        throw new Error(
+          "Received quantity cannot drop below sold and removed stock",
+        );
+      }
+      const batchUpdate = await txn.runAsync(
         `UPDATE stock_batches
          SET cost_price = CASE WHEN ? = 1 THEN ? ELSE cost_price END,
              received_quantity = ?,
@@ -711,6 +719,9 @@ export async function correctBatch(
         batchId,
         ownerId,
       );
+      if ((batchUpdate.changes ?? 0) === 0) {
+        throw new Error("Batch not found");
+      }
     }
 
     if (costChanged && input.costPrice !== undefined) {
@@ -787,7 +798,7 @@ export async function removeStockFromBatch(
       throw new Error("Cannot remove more than the current stock");
     }
 
-    await txn.runAsync(
+    const update = await txn.runAsync(
       `UPDATE stock_batches
        SET current_quantity = ?,
            removed_quantity = removed_quantity + ?,
@@ -799,6 +810,9 @@ export async function removeStockFromBatch(
       ownerId,
       input.quantity,
     );
+    if ((update.changes ?? 0) === 0) {
+      throw new Error("Cannot remove more than the current stock");
+    }
 
     await recalculateProductStock(txn, batch.product_id, ownerId);
 

@@ -53,7 +53,10 @@ import {
   useSalesSummary,
 } from "../hooks/useSalesEntries";
 import {
+  applyBatchSellingPrice,
+  clearAutoFilledPrice,
   findInStockBatchesByName,
+  markPriceManual,
   planBatchSplit,
   resolveOldestBatchForTypedName,
   toSalesBatchOption,
@@ -166,6 +169,8 @@ type ProductDraft = {
   stock: number | null;
   quantity: string;
   price: string;
+  /** True while the price came from the selected batch, false once typed. */
+  priceAutoFilled: boolean;
   extraDetail: DropdownOption | null;
   extraValue: string;
   selectedColor: (typeof colorOptions)[number];
@@ -192,6 +197,7 @@ export default function SalesEntryForm() {
     stock: null,
     quantity: "",
     price: "",
+    priceAutoFilled: true,
     extraDetail: null,
     extraValue: "",
     selectedColor: colorOptions[0],
@@ -272,7 +278,13 @@ export default function SalesEntryForm() {
   ) => {
     setSaveError(null);
     setProducts((prev) =>
-      prev.map((p) => (p.id === id ? ({ ...p, [field]: value } as ProductDraft) : p)),
+      prev.map((p) => {
+        if (p.id !== id) return p;
+        if (field === "price" && typeof value === "string") {
+          return { ...p, ...markPriceManual(value) };
+        }
+        return { ...p, [field]: value } as ProductDraft;
+      }),
     );
     if (typeof value === "string" || value === null) {
       clearFieldError(id, field);
@@ -283,6 +295,7 @@ export default function SalesEntryForm() {
    * Typing or voice entry resolves the oldest in-stock batch for an exact
    * product name when that name belongs to a single catalog product. Multiple
    * products sharing a name stay ambiguous and require an explicit pick.
+   * Leaving a batch clears an automatic price but keeps a manually typed one.
    */
   const handleProductNameChange = (id: string, text: string) => {
     setSaveError(null);
@@ -301,21 +314,30 @@ export default function SalesEntryForm() {
         }
         const resolved = resolveOldestBatchForTypedName(batches, text);
         if (resolved) {
+          const priceState = applyBatchSellingPrice(
+            { price: p.price, priceAutoFilled: p.priceAutoFilled },
+            resolved.sellingPrice,
+          );
           return {
             ...p,
             product: resolved.name,
             productId: resolved.productId,
             batchId: resolved.id,
             stock: resolved.currentQuantity,
-            price: String(resolved.sellingPrice),
+            ...priceState,
           };
         }
+        const priceState = clearAutoFilledPrice({
+          price: p.price,
+          priceAutoFilled: p.priceAutoFilled,
+        });
         return {
           ...p,
           product: text,
           productId: null,
           batchId: null,
           stock: null,
+          ...priceState,
         };
       }),
     );
@@ -326,18 +348,21 @@ export default function SalesEntryForm() {
   const handleSelectBatch = (id: string, batch: SalesBatchOption) => {
     setSaveError(null);
     setProducts((prev) =>
-      prev.map((p) =>
-        p.id === id ?
-          {
-            ...p,
-            product: batch.name,
-            productId: batch.productId,
-            batchId: batch.id,
-            stock: batch.currentQuantity,
-            price: String(batch.sellingPrice),
-          }
-        : p,
-      ),
+      prev.map((p) => {
+        if (p.id !== id) return p;
+        const priceState = applyBatchSellingPrice(
+          { price: p.price, priceAutoFilled: p.priceAutoFilled },
+          batch.sellingPrice,
+        );
+        return {
+          ...p,
+          product: batch.name,
+          productId: batch.productId,
+          batchId: batch.id,
+          stock: batch.currentQuantity,
+          ...priceState,
+        };
+      }),
     );
     clearFieldError(id, "product");
     clearFieldError(id, "quantity");
@@ -383,6 +408,7 @@ export default function SalesEntryForm() {
         stock: nextBatch.currentQuantity,
         quantity: String(plan.remainingQuantity),
         price: String(nextBatch.sellingPrice),
+        priceAutoFilled: true,
       };
       const nextRows = [...prev];
       nextRows.splice(index, 1, currentRow, nextRow);

@@ -161,3 +161,42 @@ export function formatBatchReceivedDate(createdAt: string): string {
     return createdAt;
   }
 }
+
+/**
+ * The price cell on the sale form is either filled from the selected batch's
+ * selling price or typed by the seller. Tracking which one lets a batch change
+ * refresh an automatic price while never overwriting a price the seller typed.
+ */
+export type SalesPriceState = {
+  price: string;
+  priceAutoFilled: boolean;
+};
+
+export function markPriceManual(price: string): SalesPriceState {
+  return { price, priceAutoFilled: false };
+}
+
+/** A non-empty price the seller typed, which batch changes must preserve. */
+export function isManualPrice(state: SalesPriceState): boolean {
+  return !state.priceAutoFilled && state.price.trim() !== "";
+}
+
+/** Fill the price from a batch only when it was not manually typed. */
+export function applyBatchSellingPrice(
+  state: SalesPriceState,
+  sellingPrice: number,
+): SalesPriceState {
+  if (isManualPrice(state)) return state;
+  return { price: String(sellingPrice), priceAutoFilled: true };
+}
+
+/**
+ * Called when a typed name no longer matches the selected batch and resolves
+ * to no batch: an automatic price is cleared, a manually typed one is kept.
+ */
+export function clearAutoFilledPrice(
+  state: SalesPriceState,
+): SalesPriceState {
+  if (!state.priceAutoFilled) return state;
+  return { price: "", priceAutoFilled: true };
+}

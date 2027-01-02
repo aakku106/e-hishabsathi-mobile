@@ -46,8 +46,12 @@ const salesRepo = await import(
 const dashboardRepo = await import(
   "../src/features/dashboard/data/dashboard.repository.ts"
 );
+const taxRepo = await import("../src/features/tax/data/tax.repository.ts");
 const dateUtils = await import("../src/shared/utils/date.ts");
 const salesBatchUtils = await import("../src/features/sales/utils/batches.ts");
+const batchHistoryUtils = await import(
+  "../src/features/stock/utils/batchHistory.ts"
+);
 const productNameUtils = await import("../src/shared/utils/productNames.ts");
 
 async function freshDatabase() {
@@ -2681,4 +2685,393 @@ test("stock in rejects duplicate batch rows with different selling prices", asyn
     currentQuantity: 7,
     sellingPrice: 120,
   });
+});
+
+test("batch history helpers group all deliveries and format audit entries with BS dates", () => {
+  const line = (overrides) => ({
+    id: 1,
+    product: "Sugar",
+    category: "Grocery",
+    productId: 1,
+    batchId: 1,
+    deliveryId: 1,
+    supplier: "Acme",
+    postSaleQuantityCorrections: 0,
+    quantity: 2,
+    price: 10,
+    amount: 20,
+    purchasedAt: "2027-01-01 10:00:00",
+    bsDate: "2083-09-17",
+    ...overrides,
+  });
+
+  const groups = batchHistoryUtils.groupBatchDeliveries([
+    line({ id: 1, deliveryId: 1, quantity: 2, amount: 20 }),
+    line({ id: 2, deliveryId: 1, quantity: 3, amount: 30 }),
+    line({
+      id: 3,
+      deliveryId: 2,
+      supplier: null,
+      bsDate: "2083-09-18",
+      quantity: 1,
+      amount: 10,
+    }),
+    line({
+      id: 4,
+      deliveryId: null,
+      supplier: null,
+      bsDate: null,
+      purchasedAt: "2027-01-03 10:00:00",
+      quantity: 4,
+      amount: 40,
+    }),
+  ]);
+
+  expect(groups).toHaveLength(3);
+  expect(groups[0]).toMatchObject({
+    key: "delivery-1",
+    deliveryId: 1,
+    supplier: "Acme",
+    dateLabel: "17 Poush 2083 BS",
+    totalQuantity: 5,
+    totalAmount: 50,
+  });
+  expect(groups[0].lines.map((row) => row.id)).toEqual([1, 2]);
+  expect(groups[1]).toMatchObject({
+    key: "delivery-2",
+    deliveryId: 2,
+    supplier: null,
+    dateLabel: "18 Poush 2083 BS",
+    totalQuantity: 1,
+    totalAmount: 10,
+  });
+  expect(groups[2]).toMatchObject({
+    key: "purchase-4",
+    deliveryId: null,
+    totalQuantity: 4,
+    totalAmount: 40,
+  });
+  expect(groups[2].dateLabel.length).toBeGreaterThan(0);
+
+  expect(batchHistoryUtils.correctionReasonLabel("typing_mistake")).toBe(
+    "Typing mistake",
+  );
+  expect(batchHistoryUtils.correctionReasonLabel("miscounted")).toBe(
+    "Miscounted",
+  );
+  expect(batchHistoryUtils.correctionReasonLabel("wrong_bill")).toBe(
+    "Wrong bill",
+  );
+  expect(batchHistoryUtils.correctionReasonLabel("other")).toBe("Other");
+  expect(batchHistoryUtils.removalReasonLabel("damaged")).toBe("Damaged");
+  expect(batchHistoryUtils.removalReasonLabel("lost_or_stolen")).toBe(
+    "Lost or stolen",
+  );
+  expect(batchHistoryUtils.removalReasonLabel("returned_to_supplier")).toBe(
+    "Returned to supplier",
+  );
+  expect(batchHistoryUtils.auditReasonLabel("stock_removal", "other")).toBe(
+    "Other",
+  );
+  expect(batchHistoryUtils.auditActionLabel("cost_correction")).toBe(
+    "Cost corrected",
+  );
+  expect(batchHistoryUtils.auditActionLabel("quantity_correction")).toBe(
+    "Quantity corrected",
+  );
+  expect(batchHistoryUtils.auditActionLabel("stock_removal")).toBe(
+    "Stock removed",
+  );
+  expect(
+    batchHistoryUtils.formatAuditDate({
+      bsDate: "2083-09-17",
+      changedAt: "2027-01-01 10:00:00",
+    }),
+  ).toBe("17 Poush 2083 BS");
+  expect(batchHistoryUtils.formatAuditValue("cost_correction", null)).toBe(
+    "—",
+  );
+  expect(
+    batchHistoryUtils.formatAuditChange({
+      action: "cost_correction",
+      oldValue: 10,
+      newValue: 12,
+    }),
+  ).toBe("Rs.10 → Rs.12");
+  expect(
+    batchHistoryUtils.formatAuditChange({
+      action: "stock_removal",
+      oldValue: 5,
+      newValue: 3,
+    }),
+  ).toBe("5 → 3");
+  expect(
+    batchHistoryUtils.formatBatchReceivedDate("2027-01-02 10:00:00"),
+  ).toContain("BS");
+});
+
+test("sales price helpers preserve manual prices and clear automatic ones on batch mismatch", () => {
+  const initial = { price: "", priceAutoFilled: true };
+  const auto = salesBatchUtils.applyBatchSellingPrice(initial, 150);
+  expect(auto).toEqual({ price: "150", priceAutoFilled: true });
+  expect(salesBatchUtils.isManualPrice(auto)).toBe(false);
+
+  // Another batch refreshes an automatic price.
+  expect(salesBatchUtils.applyBatchSellingPrice(auto, 180)).toEqual({
+    price: "180",
+    priceAutoFilled: true,
+  });
+  // Leaving a batch with no match clears the automatic price.
+  expect(salesBatchUtils.clearAutoFilledPrice(auto)).toEqual({
+    price: "",
+    priceAutoFilled: true,
+  });
+
+  // A typed price survives both a different batch and a cleared name.
+  const manual = salesBatchUtils.markPriceManual("170");
+  expect(manual).toEqual({ price: "170", priceAutoFilled: false });
+  expect(salesBatchUtils.isManualPrice(manual)).toBe(true);
+  expect(salesBatchUtils.applyBatchSellingPrice(manual, 210)).toEqual(manual);
+  expect(salesBatchUtils.clearAutoFilledPrice(manual)).toEqual(manual);
+
+  // A blank price is treated as fillable even after editing cleared it.
+  expect(
+    salesBatchUtils.isManualPrice({ price: " ", priceAutoFilled: false }),
+  ).toBe(false);
+  expect(
+    salesBatchUtils.applyBatchSellingPrice(
+      { price: "", priceAutoFilled: false },
+      90,
+    ),
+  ).toEqual({ price: "90", priceAutoFilled: true });
+});
+
+test("batch history lists every delivery beyond the recent cap and selling price changes affect only later sales", async () => {
+  await freshDatabase();
+
+  const deliveryIds = [];
+  let batchId = null;
+  for (let index = 0; index < 12; index += 1) {
+    const result = await submitStockIn(
+      [
+        {
+          name: "Mustard Oil",
+          category: "Grocery",
+          quantity: 1,
+          costPrice: 100,
+          sellingPrice: 150,
+        },
+      ],
+      "Acme",
+    );
+    deliveryIds.push(result.deliveryId);
+    if (batchId === null) batchId = result.batchIds[0];
+    expect(result.batchIds).toEqual([batchId]);
+  }
+  expect(new Set(deliveryIds).size).toBe(12);
+
+  // The recent History list keeps its 10-delivery cap, but batch history
+  // reaches all 12 deliveries for the batch.
+  const recentDeliveries = await stockRepo.fetchStockDeliveries(10);
+  expect(recentDeliveries).toHaveLength(10);
+  const history = await stockRepo.fetchBatchHistory(batchId);
+  expect(history.batch).toMatchObject({
+    receivedQuantity: 12,
+    currentQuantity: 12,
+    sellingPrice: 150,
+  });
+  expect(history.purchases).toHaveLength(12);
+  expect(new Set(history.purchases.map((line) => line.deliveryId)).size).toBe(
+    12,
+  );
+  expect(history.purchases.every((line) => line.supplier === "Acme")).toBe(
+    true,
+  );
+  expect(history.audit).toEqual([]);
+  const groups = batchHistoryUtils.groupBatchDeliveries(history.purchases);
+  expect(groups).toHaveLength(12);
+  expect(groups.reduce((sum, group) => sum + group.totalQuantity, 0)).toBe(12);
+  expect(groups.every((group) => group.supplier === "Acme")).toBe(true);
+  expect(groups.every((group) => group.dateLabel.includes("BS"))).toBe(true);
+  expect(await stockRepo.fetchBatchHistory(999999)).toBeNull();
+
+  await salesRepo.createSalesBatch({
+    items: [
+      {
+        product: "Mustard Oil",
+        batchId,
+        quantity: 1,
+        price: 150,
+        amount: 150,
+      },
+    ],
+    paymentType: "cash",
+    requireInventory: true,
+  });
+
+  await stockRepo.updateBatchSellingPrice(batchId, 175);
+  expect(await getBatch(batchId)).toMatchObject({
+    sellingPrice: 175,
+    costPrice: 100,
+    receivedQuantity: 12,
+    currentQuantity: 11,
+  });
+  let sales = await salesRepo.fetchSalesEntries();
+  expect(sales).toHaveLength(1);
+  expect(sales[0]).toMatchObject({
+    price: 150,
+    amount: 150,
+    costPrice: 100,
+  });
+
+  await salesRepo.createSalesBatch({
+    items: [
+      {
+        product: "Mustard Oil",
+        batchId,
+        quantity: 1,
+        price: 175,
+        amount: 175,
+      },
+    ],
+    paymentType: "cash",
+    requireInventory: true,
+  });
+  sales = await salesRepo.fetchSalesEntries();
+  expect(sales).toHaveLength(2);
+  expect(
+    sales
+      .map((sale) => ({ price: sale.price, amount: sale.amount }))
+      .sort((a, b) => a.price - b.price),
+  ).toEqual([
+    { price: 150, amount: 150 },
+    { price: 175, amount: 175 },
+  ]);
+  expect(await getBatch(batchId)).toMatchObject({ currentQuantity: 10 });
+  expect(await stockRepo.fetchBatchAuditLog(batchId)).toEqual([]);
+
+  await expect(
+    stockRepo.updateBatchSellingPrice(batchId, -1),
+  ).rejects.toThrow("Selling price must be zero or more");
+  await expect(
+    stockRepo.updateBatchSellingPrice(999999, 10),
+  ).rejects.toThrow("Batch not found");
+});
+
+test("stock removal leaves profit, purchases, and tax unchanged while lowering stock value and correction floor", async () => {
+  await freshDatabase();
+
+  const stocked = await submitStockIn([
+    {
+      name: "Turmeric",
+      category: "Spice",
+      quantity: 12,
+      costPrice: 12,
+      sellingPrice: 20,
+    },
+  ]);
+  const batchId = stocked.batchIds[0];
+  const purchaseId = stocked.purchaseIds[0];
+  const month = todayBsDate().slice(0, 7);
+
+  await salesRepo.createSalesBatch({
+    items: [
+      {
+        product: "Turmeric",
+        batchId,
+        quantity: 2,
+        price: 20,
+        amount: 40,
+      },
+    ],
+    paymentType: "cash",
+    requireInventory: true,
+  });
+
+  const profitBefore = await dashboardRepo.fetchProfitSummary();
+  expect(profitBefore).toEqual({
+    totalSales: 40,
+    totalCost: 24,
+    profit: 16,
+    unknownCostCount: 0,
+  });
+  const purchasesBefore = await purchaseRepo.fetchPurchaseSummary();
+  const taxBefore = await taxRepo.fetchTaxSummary(month);
+  const productBefore = await inventoryRepo.fetchProductSummary();
+  expect(productBefore.totalStockValue).toBe(120);
+  expect(productBefore.totalUnits).toBe(10);
+  expect(productBefore.lowStockCount).toBe(0);
+  const salesBefore = await salesRepo.fetchSalesEntries();
+  expect(salesBefore).toHaveLength(1);
+
+  await stockRepo.removeStock(batchId, { quantity: 2, reason: "damaged" });
+  expect(await getBatch(batchId)).toMatchObject({
+    receivedQuantity: 12,
+    currentQuantity: 8,
+    removedQuantity: 2,
+    costPrice: 12,
+    sellingPrice: 20,
+    postSaleCostCorrections: 0,
+  });
+
+  // Removal makes no sale or purchase, so profit/COGS, purchase totals, and
+  // tax totals are unchanged; only stock units/value fall.
+  expect(await dashboardRepo.fetchProfitSummary()).toEqual(profitBefore);
+  expect(await purchaseRepo.fetchPurchaseSummary()).toEqual(purchasesBefore);
+  expect(await taxRepo.fetchTaxSummary(month)).toEqual(taxBefore);
+  expect(await salesRepo.fetchSalesEntries()).toEqual(salesBefore);
+  const productAfter = await inventoryRepo.fetchProductSummary();
+  expect(productAfter.totalUnits).toBe(8);
+  expect(productAfter.totalStockValue).toBe(96);
+  expect(productAfter.lowStockCount).toBe(1);
+
+  // Removed quantity raises the quantity-correction floor from sold (2) to
+  // sold + removed (4).
+  await expect(
+    stockRepo.correctBatch(batchId, {
+      quantity: { purchaseId, quantity: 3 },
+      reason: "miscounted",
+    }),
+  ).rejects.toThrow(
+    "Received quantity cannot drop below sold and removed stock",
+  );
+  await expect(
+    stockRepo.correctBatch(batchId, {
+      quantity: { purchaseId: 999999, quantity: 5 },
+      reason: "miscounted",
+    }),
+  ).rejects.toThrow("Delivery line not found for this batch");
+
+  const auditAfterRemoval = await stockRepo.fetchBatchAuditLog(batchId);
+  expect(auditAfterRemoval).toHaveLength(1);
+  expect(auditAfterRemoval[0]).toMatchObject({
+    action: "stock_removal",
+    field: "current_quantity",
+    oldValue: 10,
+    newValue: 8,
+    reason: "damaged",
+    bsDate: todayBsDate(),
+  });
+
+  await stockRepo.correctBatch(batchId, {
+    quantity: { purchaseId, quantity: 4 },
+    reason: "miscounted",
+  });
+  expect(await getBatch(batchId)).toMatchObject({
+    receivedQuantity: 4,
+    currentQuantity: 0,
+    removedQuantity: 2,
+    postSaleCostCorrections: 0,
+  });
+  const auditAfterCorrection = await stockRepo.fetchBatchAuditLog(batchId);
+  expect(auditAfterCorrection).toHaveLength(2);
+  expect(auditAfterCorrection[0]).toMatchObject({
+    action: "quantity_correction",
+    oldValue: 12,
+    newValue: 4,
+    reason: "miscounted",
+  });
+  // The earlier audit entry is unchanged (append-only).
+  expect(auditAfterCorrection[1]).toEqual(auditAfterRemoval[0]);
+  expect((await inventoryRepo.fetchProducts())[0].stockQuantity).toBe(0);
 });

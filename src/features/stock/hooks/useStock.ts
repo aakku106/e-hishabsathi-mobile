@@ -2,18 +2,27 @@ import {
   useMutation,
   useQuery,
   useQueryClient,
+  type QueryClient,
 } from "@tanstack/react-query";
 
 import { useSQLite } from "@/shared/hooks/useSQLite";
 
 import {
+  correctBatch,
+  fetchBatchHistory,
   fetchBatchesForProduct,
   fetchInStockBatches,
   fetchStockDeliveries,
   previewStockIn,
+  removeStock,
   submitStockIn,
+  updateBatchSellingPrice,
 } from "../data/stock.repository";
-import type { StockInInput } from "../types";
+import type {
+  BatchCorrectionInput,
+  StockInInput,
+  StockRemovalInput,
+} from "../types";
 
 export const stockQueryKeys = {
   all: ["stock"] as const,
@@ -21,7 +30,24 @@ export const stockQueryKeys = {
   inStockBatches: ["stock", "batches", "in-stock"] as const,
   batchesForProduct: (productId: number | undefined) =>
     ["stock", "batches", productId ?? "all"] as const,
+  batchHistory: (batchId: number | null) =>
+    ["stock", "batches", "history", batchId ?? "none"] as const,
 };
+
+/** Batch writes can change stock, purchase rows, past sale costs, and tax. */
+function invalidateStockRelatedQueries(queryClient: QueryClient) {
+  const keys: (readonly unknown[])[] = [
+    stockQueryKeys.all,
+    ["inventory"],
+    ["purchases"],
+    ["sales"],
+    ["dashboard"],
+    ["tax"],
+  ];
+  for (const queryKey of keys) {
+    queryClient.invalidateQueries({ queryKey });
+  }
+}
 
 export function useStockDeliveries(limit = 10) {
   const { db, ready, error: databaseError } = useSQLite();
@@ -67,6 +93,15 @@ export function useInStockBatches() {
   });
 }
 
+export function useBatchHistory(batchId: number | null, enabled = true) {
+  const { db, ready } = useSQLite();
+  return useQuery({
+    queryKey: stockQueryKeys.batchHistory(batchId),
+    queryFn: () => fetchBatchHistory(batchId as number),
+    enabled: enabled && ready && db !== null && batchId !== null,
+  });
+}
+
 export function usePreviewStockIn() {
   return useMutation({
     mutationFn: (input: StockInInput) => previewStockIn(input),
@@ -81,11 +116,52 @@ export function useSubmitStockIn() {
     onSuccess: () => {
       // Stock In creates or updates batches, adds purchase rows, and changes
       // the dashboard stock value; refresh every dependent list.
-      queryClient.invalidateQueries({ queryKey: stockQueryKeys.all });
-      queryClient.invalidateQueries({ queryKey: ["inventory"] });
-      queryClient.invalidateQueries({ queryKey: ["purchases"] });
-      queryClient.invalidateQueries({ queryKey: ["sales"] });
-      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      invalidateStockRelatedQueries(queryClient);
     },
+  });
+}
+
+export function useUpdateBatchSellingPrice() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      batchId,
+      sellingPrice,
+    }: {
+      batchId: number;
+      sellingPrice: number;
+    }) => updateBatchSellingPrice(batchId, sellingPrice),
+    onSuccess: () => invalidateStockRelatedQueries(queryClient),
+  });
+}
+
+export function useCorrectBatch() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      batchId,
+      input,
+    }: {
+      batchId: number;
+      input: BatchCorrectionInput;
+    }) => correctBatch(batchId, input),
+    onSuccess: () => invalidateStockRelatedQueries(queryClient),
+  });
+}
+
+export function useRemoveStock() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      batchId,
+      input,
+    }: {
+      batchId: number;
+      input: StockRemovalInput;
+    }) => removeStock(batchId, input),
+    onSuccess: () => invalidateStockRelatedQueries(queryClient),
   });
 }
